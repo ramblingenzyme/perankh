@@ -23,25 +23,36 @@ var template string
 
 type command struct {
 	name, args, summary string
-	// noDB commands run before the database is opened, with a nil db: init
-	// creates it, and fix has to work on one that fails validation.
-	noDB bool
-	run  func(d *db, args []string, out io.Writer) error
+	access              access
+	run                 func(d *db, args []string, out io.Writer) error
 }
 
+type access int
+
+const (
+	readDB access = iota
+	// writeDB holds the write lock from read to write, so the command never
+	// acts on a stale read. edit can't hold it while the editor is open, so
+	// it locks only to save (see saveEdit).
+	writeDB
+	// noDB commands get a nil db: init creates it, and fix has to work on one
+	// that fails validation, so it takes the lock itself.
+	noDB
+)
+
 var commands = []command{
-	{"init", "", "create tasks.rec in the current directory", true, cmdInit},
-	{"add", "[-t type] [-l label]... title", "add a task, print its ID", false, cmdAdd},
-	{"ls", "[flags]", "list open tasks; rt ls -h for filters", false, cmdLs},
-	{"show", "<id>", "a task and its relations, both directions", false, cmdShow},
-	{"next", "", "open tasks with no open blockers or children", false, cmdNext},
-	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", false, cmdBoard},
-	{"mv", "<id> <status>", "change a task's status", false, cmdMv},
-	{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", false, cmdEdit},
-	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", false, cmdRm},
-	{"link", "<id> parent|blocked-by|related <id>", "link two tasks", false, cmdLink},
-	{"unlink", "<id> parent|blocked-by|related <id>", "remove a link", false, cmdUnlink},
-	{"fix", "[-write]", "report problems; -write repairs what it can", true, cmdFix},
+	{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
+	{"add", "[-t type] [-l label]... [-p parent] [-d description] title", "add a task, print its ID", writeDB, cmdAdd},
+	{"ls", "[flags]", "list open tasks; rt ls -h for filters", readDB, cmdLs},
+	{"show", "<id>", "a task and its relations, both directions", readDB, cmdShow},
+	{"next", "", "open tasks with no open blockers or children", readDB, cmdNext},
+	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", readDB, cmdBoard},
+	{"mv", "<id> <status>", "change a task's status", writeDB, cmdMv},
+	{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", readDB, cmdEdit},
+	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", writeDB, cmdRm},
+	{"link", "<id> parent|blocked-by|related <id>", "link two tasks", writeDB, cmdLink},
+	{"unlink", "<id> parent|blocked-by|related <id>", "remove a link", writeDB, cmdUnlink},
+	{"fix", "[-write]", "report problems; -write repairs what it can", noDB, cmdFix},
 }
 
 // errUsage from a command makes run print that command's usage line.
@@ -67,7 +78,14 @@ func run(args []string, out io.Writer) error {
 	}
 	c := commands[i]
 	var d *db
-	if !c.noDB {
+	if c.access == writeDB {
+		unlock, err := lockDB()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	if c.access != noDB {
 		var err error
 		if d, err = openDB(); err != nil {
 			return err
@@ -114,27 +132,37 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	typ := fl.String("t", "", "task type")
 	var labels listFlag
 	fl.Var(&labels, "l", "label (repeatable)")
-	fl.Parse(args)
-
-	title := strings.Join(fl.Args(), " ")
+	parent := fl.String("p", "", "parent task")
+	desc := fl.String("d", "", "description")
+	title := strings.Join(parseInterspersed(fl, args), " ")
 	if title == "" {
 		return errUsage
 	}
+	if err := oneOf("type", *typ, d.types); err != nil {
+		return err
+	}
+	if *parent != "" {
+		if _, err := d.task(*parent); err != nil {
+			return err
+		}
+	}
+
 	id, err := freshID(d.has)
 	if err != nil {
 		return err
 	}
 	r := record{{"Id", id}, {"Title", title}, {"Status", d.statuses[0]}}
-	if err := oneOf("type", *typ, d.types); err != nil {
-		return err
-	}
-	if *typ != "" {
-		r = append(r, field{"Type", *typ})
+	for _, f := range []field{{"Type", *typ}, {"Parent", *parent}, {"Description", *desc}} {
+		if f.value != "" {
+			r = append(r, f)
+		}
 	}
 	for _, l := range labels {
 		r = append(r, field{"Label", l})
 	}
-	if err := d.insert(r); err != nil {
+	// A transaction, not a bare insert, so a parent on the wrong level is
+	// refused like it is in link.
+	if err := d.transaction(func(tx *db) error { return tx.insert(r) }); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, id)
@@ -374,14 +402,44 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 		case edited[0].id() != id || len(edited[0].all("Id")) != 1:
 			err = fmt.Errorf("Id must stay %s", id)
 		default:
-			next := d.stampClosed(orig, edited[0], time.Now())
-			err = d.transaction(func(tx *db) error { return tx.replace(id, next) })
+			var current record
+			if current, err = saveEdit(d.path, orig, edited[0]); err == nil && current != nil {
+				err = fmt.Errorf("%s changed while you were editing. Your version is below, the current one\n"+
+					"after it in comments; whatever you save replaces the current one.", id)
+				text = editorNote(err) + withoutComments(string(b)) + "\n" + editorNote(errors.New(current.String()))
+				orig = current
+				continue
+			}
 		}
 		if err == nil {
 			return nil
 		}
 		text = editorNote(err) + withoutComments(string(b))
 	}
+}
+
+// saveEdit writes an edited task under the write lock, unless the task
+// changed since the editor opened; then it writes nothing and returns the
+// current version.
+func saveEdit(path string, orig, edited record) (record, error) {
+	unlock, err := lockDB()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	d, err := loadDB(path)
+	if err != nil {
+		return nil, err
+	}
+	current, err := d.task(orig.id())
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Equal(current, orig) {
+		return current, nil
+	}
+	next := d.stampClosed(orig, edited, time.Now())
+	return nil, d.transaction(func(tx *db) error { return tx.replace(orig.id(), next) })
 }
 
 func runEditor(path string) error {
@@ -470,6 +528,11 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 	}
 
 	if *write {
+		unlock, err := lockDB()
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		if err := resolveMerge(path, out); err != nil {
 			return err
 		}
@@ -596,6 +659,24 @@ func oneOf(what, v string, allowed []string) error {
 func printLines(out io.Writer, lines []string) {
 	for _, l := range lines {
 		fmt.Fprintln(out, l)
+	}
+}
+
+// parseInterspersed parses flags wherever they appear among the positional
+// args, which flag.Parse stops at. Everything after -- is positional, for a
+// title that starts with a dash.
+func parseInterspersed(fl *flag.FlagSet, args []string) []string {
+	var rest, pos []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, rest = args[:i], args[i+1:]
+	}
+	for {
+		fl.Parse(args)
+		if fl.NArg() == 0 {
+			return append(pos, rest...)
+		}
+		pos = append(pos, fl.Arg(0))
+		args = fl.Args()[1:]
 	}
 }
 

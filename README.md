@@ -30,7 +30,8 @@ rt fix                         # report problems and what -write would repair
 ```
 
 `rt` finds `tasks.rec` by walking up from the current directory and checks
-the whole file before every command. An invalid edit reopens the editor with
+the whole file before every command. Writes take a lock, so scripts can run
+`rt` in parallel. An invalid edit reopens the editor with
 the error; empty the file to cancel.
 
 ## Schema

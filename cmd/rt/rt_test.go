@@ -780,3 +780,94 @@ func TestFixClearsClosedOnOpenTasks(t *testing.T) {
 		t.Errorf("Closed survived fix -write:\n%s", out)
 	}
 }
+
+func TestAddFlags(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	epic := addTask(t, dir, "-t", "Epic", "launch")
+	story := addTask(t, dir, "fix", "login", "-t", "Story", "-l", "ui", "-p", epic, "-d", "first\nsecond")
+	out := mustRT(t, dir, "show", story)
+	for _, want := range []string{"fix login\n", "Type:     Story", "Labels:   ui", epic + "  ToDo  Epic  launch", "first\nsecond"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show missing %q:\n%s", want, out)
+		}
+	}
+	if out, err := rt(t, dir, "add", "-t", "Epic", "-p", story, "upside down"); err == nil || !strings.Contains(out, "can't be a child of") {
+		t.Errorf("add with a parent on a lower level: err=%v\n%s", err, out)
+	}
+	if out, err := rt(t, dir, "add", "-p", "zzzz", "orphan"); err == nil {
+		t.Errorf("add with a missing parent succeeded:\n%s", out)
+	}
+	dash := addTask(t, dir, "--", "-5", "degrees")
+	if out := mustRT(t, dir, "show", dash); !strings.HasPrefix(out, dash+"  -5 degrees\n") {
+		t.Errorf("title after --:\n%s", out)
+	}
+}
+
+func TestEnumComments(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	path := filepath.Join(dir, dbFile)
+	data, err := os.ReadFile(path)
+	must(t, err)
+	commented := strings.Replace(string(data), "enum ToDo InProgress", "enum ToDo (not started) InProgress (being\n+ worked on)", 1)
+	if commented == string(data) {
+		t.Fatal("template's Status line changed; update this test")
+	}
+	must(t, os.WriteFile(path, []byte(commented), 0o644))
+
+	x := addTask(t, dir, "x")
+	mustRT(t, dir, "mv", x, "InProgress")
+	if out, err := rt(t, dir, "mv", x, "started)"); err == nil {
+		t.Errorf("a word from an enum comment became a status:\n%s", out)
+	}
+	if board := mustRT(t, dir, "board", "-w", "78"); strings.Contains(board, "(not") {
+		t.Errorf("comment became a column:\n%s", board)
+	}
+}
+
+func TestConcurrentWrites(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	const n = 20
+	errs := make(chan error, n)
+	for i := range n {
+		go func() {
+			_, err := rt(t, dir, "add", fmt.Sprintf("task %d", i))
+			errs <- err
+		}()
+	}
+	for range n {
+		must(t, <-errs)
+	}
+	if got := len(listIDs(t, dir, "ls")); got != n {
+		t.Errorf("%d of %d concurrent adds survived", got, n)
+	}
+}
+
+func TestEditConflict(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "original")
+	seen := filepath.Join(dir, "second-round.rec")
+	// Round one changes the task behind the editor's back, then edits the
+	// title; round two keeps a copy of what it was shown and saves.
+	script := fmt.Sprintf(`if grep -q 'changed while you were editing' "$1"; then
+	cp "$1" %q
+	sed -i 's/^Title: .*/Title: reconciled/' "$1"
+else
+	%q mv %s InProgress
+	sed -i 's/^Title: .*/Title: mine/' "$1"
+fi`, seen, rtBin, x)
+	if out, err := rtWithEditor(t, dir, script, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	shown, err := os.ReadFile(seen)
+	must(t, err)
+	if !strings.Contains(string(shown), "Title: mine") || !strings.Contains(string(shown), "# Status: InProgress") {
+		t.Errorf("second round didn't show both versions:\n%s", shown)
+	}
+	if out := mustRT(t, dir, "show", x); !strings.HasPrefix(out, x+"  reconciled\n") {
+		t.Errorf("after reconciling:\n%s", out)
+	}
+}

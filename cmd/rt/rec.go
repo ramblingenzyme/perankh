@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -70,6 +71,29 @@ func loadDB(path string) (*db, error) {
 		return nil, err
 	}
 	return newDB(path, parseRecords(out), s), nil
+}
+
+// lockDB takes the write lock, waiting for any other rt to finish. It locks
+// the directory, not tasks.rec: transaction renames a new file over
+// tasks.rec, and a lock on the old one would guard nothing.
+func lockDB() (unlock func(), err error) {
+	path, err := findDB()
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	fd := int(dir.Fd())
+	if syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		fmt.Fprintln(os.Stderr, "rt: waiting for another rt to finish writing")
+		if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
+			dir.Close()
+			return nil, err
+		}
+	}
+	return func() { dir.Close() }, nil
 }
 
 func findDB() (string, error) {
@@ -151,12 +175,7 @@ func (d *db) insert(r record) error {
 
 // transaction runs fn against a copy of the database and swaps it in only
 // if the result passes recfix and adds no relation problems, so a change of
-// several recutils calls lands whole or not at all.
-//
-// ponytail: no lock, so two rt processes writing at once lose the earlier
-// change at the rename. Fine for one person at a terminal; take a flock on
-// tasks.rec around read-copy-rename once anything runs rt concurrently
-// (editor integrations, git hooks).
+// several recutils calls lands whole or not at all. The caller holds lockDB.
 func (d *db) transaction(fn func(tx *db) error) error {
 	data, err := os.ReadFile(d.path)
 	if err != nil {
@@ -383,10 +402,13 @@ func enumValues(desc record, name string) ([]string, error) {
 		if kind != "enum" {
 			return nil, fmt.Errorf("%s must be an enum", name)
 		}
-		return strings.Fields(values), nil
+		return strings.Fields(enumComment.ReplaceAllString(values, " ")), nil
 	}
 	return nil, nil
 }
+
+// enumComment matches recutils' parenthesised comments between enum values.
+var enumComment = regexp.MustCompile(`\([^)]*\)`)
 
 func (s schema) rank(status string) int { return slices.Index(s.statuses, status) }
 
