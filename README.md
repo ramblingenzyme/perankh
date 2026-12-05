@@ -21,6 +21,7 @@ rt ls                          # open tasks; -a all, -s status, -t type,
                                # -l label, -p parent, -rec raw records
 rt show k7m2                   # a task and its relations
 rt next                        # open, unblocked, no open children
+rt board                       # kanban; closed statuses share a column
 rt mv k7m2 InProgress
 rt edit k7m2                   # in $VISUAL or $EDITOR
 rt link k7m2 blocked-by x9pa   # or parent, related; unlink undoes
@@ -37,7 +38,8 @@ the error; empty the file to cancel.
 The descriptor at the top of `tasks.rec` is the schema. Edit it:
 
 - `%type: Status enum ...`: order is workflow order, the first is the
-  default. `%rt_closed` names the first closed status.
+  default. `%rt_closed` names the first closed status. Closing a task
+  stamps `Closed` with the date; reopening clears it.
 - `%type: Type enum ...`: your types.
 - `%rt_level`: one line per level, top first. A parent must sit on a higher
   level than its child. Unlisted types nest anywhere.
@@ -60,8 +62,8 @@ line. Only a field both sides changed differently stays conflicted, between
 `<<<<<<< ours` and `>>>>>>> theirs`. Fix it, run `rt fix`, then
 `git add tasks.rec`.
 
-`rt fix -write` also gives duplicate IDs fresh ones and drops links to
-deleted tasks. A duplicate something links to is ambiguous: rename one copy
+`rt fix -write` also gives duplicate IDs fresh ones, drops links to deleted
+tasks, and clears `Closed` on tasks a merge reopened. A duplicate something links to is ambiguous: rename one copy
 by hand. Cycles and level breaks are reported, not fixed.
 
 ## Design decisions

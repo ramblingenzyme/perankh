@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -280,6 +281,21 @@ func (d *db) apply(steps []step, out io.Writer) error {
 	return nil
 }
 
+// unclosedSteps drops Closed from open tasks. rt's own writes never leave
+// one (see stampClosed); hand edits and merges can.
+func (d *db) unclosedSteps() []step {
+	var steps []step
+	for _, t := range d.tasks {
+		if id := t.id(); t.closed() != "" && !d.isClosed(t.status()) {
+			steps = append(steps, step{
+				fmt.Sprintf("clear Closed on %s (%s)", id, t.status()),
+				func(tx *db) error { return tx.set(id, "-f", "Closed", "-d") },
+			})
+		}
+	}
+	return steps
+}
+
 // unlinkSteps removes every relation field pointing at a task gone reports,
 // skipping tasks gone reports themselves.
 func (d *db) unlinkSteps(gone func(id string) bool) []step {
@@ -376,6 +392,24 @@ func (s schema) rank(status string) int { return slices.Index(s.statuses, status
 
 func (s schema) isClosed(status string) bool { return s.rank(status) >= s.closed }
 
+// dateFormat matches what recutils' %auto writes for Created.
+const dateFormat = time.RFC1123Z
+
+// stampClosed keeps Closed in step with Status: stamped when a task closes,
+// kept while it moves between closed statuses, dropped when it reopens. A
+// Closed date already in next wins, so edit can backdate. Tasks closed
+// before rt tracked this stay undated rather than get a wrong date.
+func (s schema) stampClosed(prev, next record, now time.Time) record {
+	next = slices.Clone(next)
+	switch {
+	case !s.isClosed(next.status()):
+		return slices.DeleteFunc(next, func(f field) bool { return f.name == "Closed" })
+	case !s.isClosed(prev.status()) && next.closed() == "":
+		return append(next, field{"Closed", now.Format(dateFormat)})
+	}
+	return next
+}
+
 type field struct{ name, value string }
 
 // Accessors for the fields rt gives meaning to. Any other field belongs to
@@ -386,6 +420,7 @@ func (r record) status() string      { return r.get("Status") }
 func (r record) typ() string         { return r.get("Type") }
 func (r record) parent() string      { return r.get("Parent") }
 func (r record) created() string     { return r.get("Created") }
+func (r record) closed() string      { return r.get("Closed") }
 func (r record) description() string { return r.get("Description") }
 func (r record) labels() []string    { return r.all("Label") }
 func (r record) blockedBy() []string { return r.all("BlockedBy") }

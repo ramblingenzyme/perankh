@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 //go:embed template.rec
@@ -34,6 +35,7 @@ var commands = []command{
 	{"ls", "[flags]", "list open tasks; rt ls -h for filters", false, cmdLs},
 	{"show", "<id>", "a task and its relations, both directions", false, cmdShow},
 	{"next", "", "open tasks with no open blockers or children", false, cmdNext},
+	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", false, cmdBoard},
 	{"mv", "<id> <status>", "change a task's status", false, cmdMv},
 	{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", false, cmdEdit},
 	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", false, cmdRm},
@@ -143,32 +145,18 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("ls", flag.ExitOnError)
 	all := fl.Bool("a", false, "include closed tasks")
 	status := fl.String("s", "", "only this status (closed or not)")
-	typ := fl.String("t", "", "only this type")
-	var labels listFlag
-	fl.Var(&labels, "l", "only tasks with this label (repeatable: all must match)")
-	parent := fl.String("p", "", "only direct children of this task")
+	f := filterFlags(fl)
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
-
-	// Unknown values would just match nothing; a typo deserves an error.
-	if err := errors.Join(oneOf("status", *status, d.statuses), oneOf("type", *typ, d.types)); err != nil {
+	if err := errors.Join(oneOf("status", *status, d.statuses), f.check(d)); err != nil {
 		return err
-	}
-	if *parent != "" {
-		if _, err := d.task(*parent); err != nil {
-			return err
-		}
 	}
 
 	tasks := slices.DeleteFunc(slices.Clone(d.tasks), func(t record) bool {
-		switch {
-		case *status != "" && t.status() != *status,
-			*status == "" && !*all && d.isClosed(t.status()),
-			*typ != "" && t.typ() != *typ,
-			*parent != "" && t.parent() != *parent:
-			return true
+		if *status != "" {
+			return t.status() != *status || !f.match(t)
 		}
-		return slices.ContainsFunc(labels, func(l string) bool { return !slices.Contains(t.labels(), l) })
+		return !*all && d.isClosed(t.status()) || !f.match(t)
 	})
 	d.sortByStatus(tasks)
 
@@ -182,6 +170,39 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 		return nil
 	}
 	return printTasks(out, tasks)
+}
+
+// filter is the task selection ls and board share.
+type filter struct {
+	typ, parent string
+	labels      listFlag
+}
+
+func filterFlags(fl *flag.FlagSet) *filter {
+	f := &filter{}
+	fl.StringVar(&f.typ, "t", "", "only this type")
+	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
+	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
+	return f
+}
+
+// check rejects values that could only match nothing: a typo deserves an
+// error, not an empty list.
+func (f *filter) check(d *db) error {
+	if err := oneOf("type", f.typ, d.types); err != nil {
+		return err
+	}
+	if f.parent != "" {
+		_, err := d.task(f.parent)
+		return err
+	}
+	return nil
+}
+
+func (f *filter) match(t record) bool {
+	return (f.typ == "" || t.typ() == f.typ) &&
+		(f.parent == "" || t.parent() == f.parent) &&
+		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) })
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {
@@ -201,6 +222,7 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 		{"Type:", t.typ()},
 		{"Labels:", strings.Join(t.labels(), ", ")},
 		{"Created:", t.created()},
+		{"Closed:", t.closed()},
 	} {
 		if f.value != "" {
 			fmt.Fprintf(w, "%s\t%s\n", f.label, f.value)
@@ -293,7 +315,14 @@ func cmdMv(d *db, args []string, _ io.Writer) error {
 	if err := oneOf("status", status, d.statuses); err != nil {
 		return err
 	}
-	if err := d.set(id, "-f", "Status", "-S", status); err != nil {
+	moved := slices.Clone(t)
+	for i := range moved {
+		if moved[i].name == "Status" {
+			moved[i].value = status
+		}
+	}
+	moved = d.stampClosed(t, moved, time.Now())
+	if err := d.transaction(func(tx *db) error { return tx.replace(id, moved) }); err != nil {
 		return err
 	}
 	open := slices.DeleteFunc(t.blockedBy(), func(b string) bool { return !d.isOpen(b) })
@@ -345,7 +374,8 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 		case edited[0].id() != id || len(edited[0].all("Id")) != 1:
 			err = fmt.Errorf("Id must stay %s", id)
 		default:
-			err = d.transaction(func(tx *db) error { return tx.replace(id, edited[0]) })
+			next := d.stampClosed(orig, edited[0], time.Now())
+			err = d.transaction(func(tx *db) error { return tx.replace(id, next) })
 		}
 		if err == nil {
 			return nil
@@ -428,8 +458,8 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 
 // cmdFix reports every problem in tasks.rec. With -write it repairs what has
 // one right answer: a conflicted git merge, duplicate IDs no link depends on,
-// and links to deleted tasks. Cycles and level breaks need a human to choose
-// which link goes, so they're only reported.
+// links to deleted tasks, and Closed dates on open tasks. Cycles and level
+// breaks need a human to choose which link goes, so they're only reported.
 func cmdFix(_ *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("fix", flag.ExitOnError)
 	write := fl.Bool("write", false, "repair what can be repaired")
@@ -475,7 +505,7 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 		printPreview(out, preview)
 		return err
 	}
-	linkSteps := d.unlinkSteps(func(id string) bool { return !d.has(id) })
+	linkSteps := append(d.unlinkSteps(func(id string) bool { return !d.has(id) }), d.unclosedSteps()...)
 	if *write && len(linkSteps) > 0 {
 		if err := d.apply(linkSteps, out); err != nil {
 			return err

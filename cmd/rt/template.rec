@@ -8,7 +8,7 @@
 %key: Id
 %type: Id regexp /^[a-hjkmnp-z2-9]{4}$/
 %mandatory: Title Status Created
-%unique: Title Status Type Parent Created Description
+%unique: Title Status Type Parent Created Closed Description
 %type: Title line
 %type: Status enum ToDo InProgress Done WontDo
 %rt_closed: Done
@@ -18,5 +18,5 @@
 %rt_level: Subtask
 %type: Label regexp /^[a-z0-9-]+$/
 %type: Parent,BlockedBy,Related rec Task
-%type: Created date
+%type: Created,Closed date
 %auto: Created

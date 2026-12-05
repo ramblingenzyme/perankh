@@ -23,6 +23,9 @@ func (s schema) violations(tasks []record) []string {
 				}
 			}
 		}
+		if t.closed() != "" && !s.isClosed(t.status()) {
+			vs = append(vs, fmt.Sprintf("%s: %s, but has a Closed date", id, t.status()))
+		}
 		if p, ok := g.byID[t.parent()]; ok && !s.canParent(p.typ(), t.typ()) {
 			vs = append(vs, fmt.Sprintf("%s (%s) can't be a child of %s (%s)",
 				id, t.typ(), p.id(), p.typ()))

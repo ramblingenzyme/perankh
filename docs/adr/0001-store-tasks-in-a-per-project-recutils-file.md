@@ -40,4 +40,5 @@ merges, but task state would no longer travel with the code it describes.
 - The merge parser handles only what `rt` writes: one record set, no
   comments between records.
 - A git merge driver could reuse the merge so conflicts never surface.
-  Deferred: it needs per-clone git config.
+  Deferred: it needs per-clone git config, and a setup command for it should
+  install pre-commit hooks too, which every hook manager does differently.

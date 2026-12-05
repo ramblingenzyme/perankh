@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 var rtBin string
@@ -664,5 +665,118 @@ func TestFixDuplicateIDs(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); !slices.Equal(before, after) {
 		t.Error("fix -write changed the file despite an ambiguous duplicate")
+	}
+}
+
+func TestClosedDate(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "x")
+	closed := func() string {
+		out, err := exec.Command("recsel", "-t", "Task", "-e", "Id = '"+x+"'", "-P", "Closed", filepath.Join(dir, dbFile)).CombinedOutput()
+		if err != nil {
+			t.Fatalf("recsel: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	mustRT(t, dir, "mv", x, "Done")
+	stamped := closed()
+	if _, err := time.Parse(time.RFC1123Z, stamped); err != nil {
+		t.Fatalf("closing didn't stamp a date: %q", stamped)
+	}
+	mustRT(t, dir, "mv", x, "WontDo")
+	if got := closed(); got != stamped {
+		t.Errorf("closed → closed changed the date: %q → %q", stamped, got)
+	}
+	mustRT(t, dir, "mv", x, "ToDo")
+	if got := closed(); got != "" {
+		t.Errorf("reopening kept Closed: %q", got)
+	}
+
+	// edit can close and backdate in one go.
+	backdated := "Mon, 01 Jan 2024 09:00:00 +0000"
+	script := `sed -i 's/^Status: .*/Status: Done/' "$1"; echo 'Closed: ` + backdated + `' >> "$1"`
+	if out, err := rtWithEditor(t, dir, script, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if got := closed(); got != backdated {
+		t.Errorf("edit's Closed date = %q, want %q", got, backdated)
+	}
+}
+
+func TestBoard(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	todo := addTask(t, dir, "-t", "Bug", "-l", "ui", "fix login")
+	doing := addTask(t, dir, "-t", "Task", "wire up auth")
+	blocked := addTask(t, dir, "-t", "Story", "rate limiting for the public api and the admin console")
+	mustRT(t, dir, "link", blocked, "blocked-by", doing)
+	mustRT(t, dir, "mv", doing, "InProgress")
+	// Six closed tasks, closed on days 1–6; the last is WontDo.
+	var closed []string
+	for day := 1; day <= 6; day++ {
+		id := addTask(t, dir, fmt.Sprintf("closed %d", day))
+		status := "Done"
+		if day == 6 {
+			status = "WontDo"
+		}
+		recset(t, dir, id, "-f", "Status", "-s", status)
+		recset(t, dir, id, "-f", "Closed", "-a", fmt.Sprintf("Mon, %02d Jan 2024 09:00:00 +0000", day))
+		closed = append(closed, id)
+	}
+
+	const width, colWide = 78, 26 // three columns: ToDo, InProgress, Closed
+	board := mustRT(t, dir, "board", "-w", fmt.Sprint(width))
+	column := func(id string) int {
+		for line := range strings.Lines(board) {
+			if i := strings.Index(line, id); i >= 0 {
+				return runes(line[:i]) / colWide
+			}
+		}
+		return -1
+	}
+	for line := range strings.Lines(board) {
+		if n := runes(strings.TrimSuffix(line, "\n")); n != width {
+			t.Fatalf("line is %d wide, want %d: %q", n, width, line)
+		}
+	}
+	for id, want := range map[string]int{todo: 0, blocked: 0, doing: 1, closed[5]: 2, closed[1]: 2, closed[0]: -1} {
+		if got := column(id); got != want {
+			t.Errorf("%s in column %d, want %d\n%s", id, got, want, board)
+		}
+	}
+	for _, want := range []string{"Closed (6)", "…1 more", "! " + blocked, closed[5] + " · WontDo", "closed 6 Jan 2024"} {
+		if !strings.Contains(board, want) {
+			t.Errorf("board missing %q:\n%s", want, board)
+		}
+	}
+	// Most recently closed first.
+	if strings.Index(board, closed[5]) > strings.Index(board, closed[1]) {
+		t.Errorf("closed column not newest first:\n%s", board)
+	}
+
+	if all := mustRT(t, dir, "board", "-w", "78", "-a"); !strings.Contains(all, closed[0]) || strings.Contains(all, "more") {
+		t.Errorf("board -a hid closed tasks:\n%s", all)
+	}
+	if bugs := mustRT(t, dir, "board", "-w", "78", "-t", "Bug"); !strings.Contains(bugs, todo) || strings.Contains(bugs, doing) {
+		t.Errorf("board -t Bug:\n%s", bugs)
+	}
+}
+
+func TestFixClearsClosedOnOpenTasks(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "reopened by a merge")
+	recset(t, dir, x, "-f", "Closed", "-a", "Mon, 01 Jan 2024 09:00:00 +0000")
+
+	out, err := rt(t, dir, "fix")
+	if err == nil || !strings.Contains(out, x+": ToDo, but has a Closed date") || !strings.Contains(out, "  clear Closed on "+x) {
+		t.Errorf("fix: err=%v\n%s", err, out)
+	}
+	mustRT(t, dir, "fix", "-write")
+	mustRT(t, dir, "fix")
+	if out := mustRT(t, dir, "show", x); strings.Contains(out, "Closed:") {
+		t.Errorf("Closed survived fix -write:\n%s", out)
 	}
 }
