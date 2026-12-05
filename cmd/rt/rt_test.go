@@ -1,0 +1,668 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var rtBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "rt-test")
+	if err != nil {
+		panic(err)
+	}
+	rtBin = filepath.Join(dir, "rt")
+	if out, err := exec.Command("go", "build", "-o", rtBin, ".").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func rt(t *testing.T, dir string, args ...string) (string, error) {
+	t.Helper()
+	c := exec.Command(rtBin, args...)
+	c.Dir = dir
+	out, err := c.CombinedOutput()
+	return string(out), err
+}
+
+func mustRT(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := rt(t, dir, args...)
+	if err != nil {
+		t.Fatalf("rt %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func addTask(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	return strings.TrimSpace(mustRT(t, dir, append([]string{"add"}, args...)...))
+}
+
+// recset edits tasks.rec behind rt's back, as a hand edit or merge would.
+func recset(t *testing.T, dir, id string, args ...string) {
+	t.Helper()
+	args = slices.Concat([]string{"-t", "Task", "-e", "Id = '" + id + "'"}, args, []string{filepath.Join(dir, dbFile)})
+	if out, err := exec.Command("recset", args...).CombinedOutput(); err != nil {
+		t.Fatalf("recset: %v\n%s", err, out)
+	}
+}
+
+// listIDs returns the first column of rt's table output, skipping warnings.
+func listIDs(t *testing.T, dir string, args ...string) []string {
+	t.Helper()
+	var ids []string
+	for line := range strings.Lines(mustRT(t, dir, args...)) {
+		if !strings.HasPrefix(line, "rt: warning:") {
+			ids = append(ids, strings.Fields(line)[0])
+		}
+	}
+	return ids
+}
+
+// rtWithEditor runs rt with a shell script as $EDITOR.
+func rtWithEditor(t *testing.T, dir, script string, args ...string) (string, error) {
+	t.Helper()
+	editor := filepath.Join(dir, "editor.sh")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command(rtBin, args...)
+	c.Dir = dir
+	c.Env = append(os.Environ(), "VISUAL=", "EDITOR="+editor)
+	out, err := c.CombinedOutput()
+	return string(out), err
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAddAndList(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, dbFile)
+
+	mustRT(t, dir, "init")
+	if _, err := rt(t, dir, "init"); err == nil {
+		t.Error("second init succeeded; want refusal to overwrite")
+	}
+
+	// Run from a subdirectory to exercise the walk up to tasks.rec.
+	bug := addTask(t, sub, "-t", "Bug", "-l", "ui", "fix", "the", "thing")
+	if !regexp.MustCompile(`^[a-hjkmnp-z2-9]{4}$`).MatchString(bug) {
+		t.Fatalf("id %q doesn't match the schema's Id format", bug)
+	}
+	second := addTask(t, sub, "second")
+
+	ls := mustRT(t, dir, "ls")
+	for _, want := range []string{bug, second, "ToDo", "Bug", "fix the thing"} {
+		if !strings.Contains(ls, want) {
+			t.Errorf("ls missing %q:\n%s", want, ls)
+		}
+	}
+	raw := mustRT(t, dir, "ls", "-rec")
+	for _, want := range []string{"Label: ui", "Created: "} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("ls -rec missing %q:\n%s", want, raw)
+		}
+	}
+
+	// Closed statuses start at %rt_closed: Done, so WontDo is closed too.
+	recset(t, dir, bug, "-f", "Status", "-s", "WontDo")
+	if ls := mustRT(t, dir, "ls"); strings.Contains(ls, bug) {
+		t.Errorf("ls shows closed task %s:\n%s", bug, ls)
+	}
+	if ls := mustRT(t, dir, "ls", "-a"); !strings.Contains(ls, bug) {
+		t.Errorf("ls -a missing closed task %s:\n%s", bug, ls)
+	}
+
+	if _, err := rt(t, dir, "add", "-t", "NotAType", "x"); err == nil {
+		t.Error("add with a type outside the enum succeeded")
+	}
+
+	// A hand-broken file is reported up front, naming the bad line.
+	f, err := os.OpenFile(db, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("\nId: BAD!\nTitle: x\nStatus: ToDo\nCreated: Sat, 05 Dec 2026 00:00:00 +0000\n")
+	f.Close()
+	out, err := rt(t, dir, "ls")
+	if err == nil || !strings.Contains(out, "tasks.rec:") {
+		t.Errorf("ls on broken file: err=%v, want recfix error naming the line:\n%s", err, out)
+	}
+}
+
+func TestRelations(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	refused := func(args ...string) {
+		t.Helper()
+		if out, err := rt(t, dir, args...); err == nil {
+			t.Errorf("rt %v succeeded; want refusal\n%s", args, out)
+		}
+	}
+	db := func() string { return mustRT(t, dir, "ls", "-a", "-rec") }
+
+	epic := addTask(t, dir, "-t", "Epic", "epic")
+	story := addTask(t, dir, "-t", "Story", "story")
+	story2 := addTask(t, dir, "-t", "Story", "story two")
+	sub := addTask(t, dir, "-t", "Subtask", "sub")
+	free := addTask(t, dir, "untyped")
+
+	// Levels: strictly downward, any distance; untyped tasks are unconstrained.
+	mustRT(t, dir, "link", story, "parent", epic)
+	mustRT(t, dir, "link", sub, "parent", story)
+	refused("link", epic, "parent", story)
+	refused("link", story2, "parent", story)
+	mustRT(t, dir, "link", free, "parent", sub)
+	mustRT(t, dir, "link", sub, "parent", epic) // replaces, doesn't add
+	if n := strings.Count(db(), "Parent: "+epic); n != 2 {
+		t.Errorf("want 2 tasks parented to %s, got %d:\n%s", epic, n, db())
+	}
+	refused("link", epic, "parent", epic)
+
+	// A BlockedBy cycle through three tasks is refused.
+	mustRT(t, dir, "link", story, "blocked-by", story2)
+	mustRT(t, dir, "link", story2, "BlockedBy", free)
+	refused("link", free, "blocked-by", story)
+
+	// Related is symmetric: stored once, removable from either end.
+	mustRT(t, dir, "link", story, "related", story2)
+	mustRT(t, dir, "link", story2, "related", story)
+	if n := strings.Count(db(), "Related: "); n != 1 {
+		t.Errorf("want 1 Related field, got %d:\n%s", n, db())
+	}
+	mustRT(t, dir, "unlink", story2, "related", story)
+	if strings.Contains(db(), "Related: ") {
+		t.Errorf("Related link survived unlink:\n%s", db())
+	}
+
+	// A dangling reference (as a merge could leave) warns but doesn't block
+	// unrelated writes, and unlink repairs it.
+	recset(t, dir, epic, "-f", "BlockedBy", "-a", "zzzz")
+	out := mustRT(t, dir, "link", story, "related", sub)
+	if !strings.Contains(out, "warning: "+epic+": BlockedBy zzzz: no such task") {
+		t.Errorf("no dangling-reference warning:\n%s", out)
+	}
+	mustRT(t, dir, "unlink", epic, "blocked-by", "zzzz")
+	if out := mustRT(t, dir, "ls"); strings.Contains(out, "warning") {
+		t.Errorf("warning survived unlink:\n%s", out)
+	}
+
+	// edit goes through the same checks: retyping sub (parented to epic) as
+	// an Epic is refused, the editor reopens with why, and emptying cancels.
+	seen := filepath.Join(dir, "seen.txt")
+	script := `if grep -q '^# ' "$1"; then cp "$1" ` + seen + `; : > "$1"
+else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi
+`
+	if out, err := rtWithEditor(t, dir, script, "edit", sub); err == nil {
+		t.Errorf("edit to a level-breaking type succeeded:\n%s", out)
+	}
+	if note, _ := os.ReadFile(seen); !strings.Contains(string(note), "can't be a child of "+epic) {
+		t.Errorf("editor reopened without the level error:\n%s", note)
+	}
+	if out := mustRT(t, dir, "show", sub); !strings.Contains(out, "Type:     Subtask") {
+		t.Errorf("refused edit changed the task:\n%s", out)
+	}
+
+	// ls filters: by parent, type, label (all must match), explicit status.
+	ids := func(args ...string) []string {
+		got := listIDs(t, dir, append([]string{"ls"}, args...)...)
+		slices.Sort(got)
+		return got
+	}
+	mustRT(t, dir, "mv", free, "Done")
+	tagged := addTask(t, dir, "-l", "ui", "-l", "api", "tagged")
+	mustRT(t, dir, "add", "-l", "ui", "ui only")
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"-p", epic}, []string{story, sub}},
+		{[]string{"-t", "Story"}, []string{story, story2}},
+		{[]string{"-l", "ui", "-l", "api"}, []string{tagged}},
+		{[]string{"-s", "Done"}, []string{free}},
+	} {
+		slices.Sort(tc.want)
+		if got := ids(tc.args...); !slices.Equal(got, tc.want) {
+			t.Errorf("ls %v = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+	if _, err := rt(t, dir, "ls", "-s", "Nope"); err == nil {
+		t.Error("ls -s with an unknown status succeeded")
+	}
+}
+
+func TestShowAndNext(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	close := func(id string) { recset(t, dir, id, "-f", "Status", "-s", "Done") }
+	next := func() []string { return listIDs(t, dir, "next") }
+	wantNext := func(want ...string) {
+		t.Helper()
+		got := next()
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("next = %v, want %v", got, want)
+		}
+	}
+
+	epic := addTask(t, dir, "-t", "Epic", "epic")
+	story := addTask(t, dir, "-t", "Story", "story")
+	sub := addTask(t, dir, "-t", "Subtask", "sub")
+	waiting := addTask(t, dir, "waiting")
+	blocker := addTask(t, dir, "blocker")
+	mustRT(t, dir, "link", story, "parent", epic)
+	mustRT(t, dir, "link", sub, "parent", story)
+	mustRT(t, dir, "link", waiting, "blocked-by", blocker)
+	mustRT(t, dir, "link", waiting, "related", blocker)
+
+	// Containers wait for their children; blocked tasks wait for blockers.
+	wantNext(sub, blocker)
+	close(blocker)
+	wantNext(sub, waiting)
+	close(sub)
+	wantNext(story, waiting)
+
+	// Both directions of every relation.
+	for id, want := range map[string][]string{
+		story:   {"Parent:\n" + epic, "Children:\n" + sub},
+		waiting: {"Blocked by:\n" + blocker, "Related:\n" + blocker},
+		blocker: {"Blocks:\n" + waiting, "Related:\n" + waiting},
+	} {
+		out := mustRT(t, dir, "show", id)
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("show %s missing %q:\n%s", id, w, out)
+			}
+		}
+	}
+
+	// A dangling blocker can't block, and show keeps it visible.
+	recset(t, dir, story, "-f", "BlockedBy", "-a", "zzzz")
+	wantNext(story, waiting)
+	if out := mustRT(t, dir, "show", story); !strings.Contains(out, "zzzz") || !strings.Contains(out, "(no such task)") {
+		t.Errorf("show hides dangling reference:\n%s", out)
+	}
+
+	// Started work comes first, though story was created earlier.
+	mustRT(t, dir, "mv", waiting, "InProgress")
+	if got := next(); got[0] != waiting {
+		t.Errorf("next = %v, want %s (InProgress) first", got, waiting)
+	}
+}
+
+func TestMvEditRm(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	show := func(id string) string { return mustRT(t, dir, "show", id) }
+
+	story := addTask(t, dir, "-t", "Story", "story")
+	blocker := addTask(t, dir, "blocker")
+	sub := addTask(t, dir, "-t", "Subtask", "sub")
+	other := addTask(t, dir, "other")
+	mustRT(t, dir, "link", sub, "parent", story)
+	mustRT(t, dir, "link", story, "blocked-by", blocker)
+	mustRT(t, dir, "link", story, "blocked-by", other)
+	mustRT(t, dir, "link", other, "related", blocker)
+
+	// mv: enum-checked, warns on open blockers but still moves.
+	if _, err := rt(t, dir, "mv", story, "Nope"); err == nil {
+		t.Error("mv to unknown status succeeded")
+	}
+	out := mustRT(t, dir, "mv", story, "InProgress")
+	if !strings.Contains(out, "still blocked by "+blocker+", "+other) {
+		t.Errorf("mv didn't warn about open blockers:\n%s", out)
+	}
+	if !strings.Contains(show(story), "Status:   InProgress") {
+		t.Errorf("mv didn't move:\n%s", show(story))
+	}
+	if out := mustRT(t, dir, "mv", story, "WontDo"); strings.Contains(out, "warning") {
+		t.Errorf("closing a blocked task warned:\n%s", out)
+	}
+	mustRT(t, dir, "mv", story, "InProgress")
+
+	// edit: the editor is a script. First pass writes an invalid record;
+	// once rt reopens it with the error on top, it writes a valid one.
+	script := `if grep -q '^# ' "$1"; then
+  sed -i -e '/^#/d' -e 's/^Type: .*/Type: Bug/' "$1"
+else
+  sed -i -e 's/^Title: .*/Title: renamed/' -e 's/^Type: .*/Type: Nope/' "$1"
+  printf 'Description: line one\n+ line two\n' >> "$1"
+fi
+`
+	if out, err := rtWithEditor(t, dir, script, "edit", story); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	got := show(story)
+	for _, want := range []string{"renamed", "Type:     Bug", "line one\nline two", "Blocked by:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("after edit, show missing %q:\n%s", want, got)
+		}
+	}
+	// Edited in place: still the first task in the file.
+	data, err := os.ReadFile(filepath.Join(dir, dbFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first := regexp.MustCompile(`(?m)^Id: (\w+)`).FindStringSubmatch(string(data)); first == nil || first[1] != story {
+		t.Errorf("edit moved the record:\n%s", data)
+	}
+
+	// rm removes every reference in the same write.
+	out = mustRT(t, dir, "rm", blocker)
+	for _, want := range []string{story + " BlockedBy", other + " Related"} {
+		if !strings.Contains(out, "unlink "+want) {
+			t.Errorf("rm output missing %q:\n%s", want, out)
+		}
+	}
+	if raw := mustRT(t, dir, "ls", "-a", "-rec"); strings.Contains(raw, blocker) {
+		t.Errorf("references to %s survived rm:\n%s", blocker, raw)
+	}
+	if !strings.Contains(show(story), other) {
+		t.Errorf("rm took the other blocker with it:\n%s", show(story))
+	}
+	mustRT(t, dir, "rm", story)
+	if strings.Contains(show(sub), "Parent:") {
+		t.Errorf("child kept a parent that was removed:\n%s", show(sub))
+	}
+}
+
+func TestRmRecursive(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	rmWith := func(answer string, args ...string) (string, error) {
+		c := exec.Command(rtBin, append([]string{"rm"}, args...)...)
+		c.Dir = dir
+		c.Stdin = strings.NewReader(answer)
+		out, err := c.CombinedOutput()
+		return string(out), err
+	}
+	all := func() string { return mustRT(t, dir, "ls", "-a") }
+
+	epic := addTask(t, dir, "-t", "Epic", "epic")
+	story := addTask(t, dir, "-t", "Story", "story")
+	sub := addTask(t, dir, "-t", "Subtask", "sub")
+	leaf := addTask(t, dir, "leaf under sub")
+	outside := addTask(t, dir, "outside")
+	mustRT(t, dir, "link", story, "parent", epic)
+	mustRT(t, dir, "link", sub, "parent", story)
+	mustRT(t, dir, "link", leaf, "parent", sub)
+	mustRT(t, dir, "link", outside, "blocked-by", sub)
+
+	// Declining deletes nothing.
+	if out, err := rmWith("n\n", "-r", story); err == nil || !strings.Contains(out, "Delete these 3 tasks?") {
+		t.Errorf("rm -r declined: err=%v\n%s", err, out)
+	}
+	for _, id := range []string{story, sub, leaf} {
+		if !strings.Contains(all(), id) {
+			t.Errorf("declined rm -r deleted %s", id)
+		}
+	}
+
+	// Confirming deletes the subtree, lists it first, and unlinks survivors.
+	out, err := rmWith("y\n", "-r", story)
+	if err != nil {
+		t.Fatalf("rm -r: %v\n%s", err, out)
+	}
+	for _, want := range []string{story, sub, leaf, "unlink " + outside + " BlockedBy " + sub} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rm -r output missing %q:\n%s", want, out)
+		}
+	}
+	got := all()
+	for _, id := range []string{story, sub, leaf} {
+		if strings.Contains(got, id) {
+			t.Errorf("rm -r left %s:\n%s", id, got)
+		}
+	}
+	for _, id := range []string{epic, outside} {
+		if !strings.Contains(got, id) {
+			t.Errorf("rm -r took %s outside the subtree:\n%s", id, got)
+		}
+	}
+
+	// No children: nothing to confirm.
+	if out, err := rmWith("", "-r", outside); err != nil || strings.Contains(out, "Delete these") {
+		t.Errorf("rm -r on a leaf prompted or failed: err=%v\n%s", err, out)
+	}
+}
+
+// gitRepo runs git isolated from the user's config.
+func gitRepo(t *testing.T, dir string) func(args ...string) error {
+	return func(args ...string) error {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, err := c.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("git %v: %v\n%s", args, err, out)
+		}
+		return nil
+	}
+}
+
+func TestFixMergesByRecord(t *testing.T) {
+	dir := t.TempDir()
+	git := gitRepo(t, dir)
+	path := filepath.Join(dir, dbFile)
+
+	must(t, git("init", "-q", "-b", "main"))
+	mustRT(t, dir, "init")
+	a, b, c := addTask(t, dir, "alpha"), addTask(t, dir, "beta"), addTask(t, dir, "gamma")
+	must(t, git("add", "."))
+	must(t, git("commit", "-qm", "base"))
+
+	must(t, git("checkout", "-qb", "theirs"))
+	recset(t, dir, a, "-f", "Title", "-s", "alpha theirs")
+	recset(t, dir, b, "-f", "Label", "-a", "api")
+	mustRT(t, dir, "rm", c)
+	theirsNew := addTask(t, dir, "theirs new")
+	must(t, git("commit", "-qam", "theirs"))
+
+	must(t, git("checkout", "-q", "main"))
+	mustRT(t, dir, "mv", a, "InProgress")
+	recset(t, dir, b, "-f", "Label", "-a", "ui")
+	oursNew := addTask(t, dir, "ours new")
+	must(t, git("commit", "-qam", "ours"))
+
+	if git("merge", "-q", "theirs") == nil {
+		t.Fatal("merge succeeded as text; the test needs a line conflict")
+	}
+	if out, err := rt(t, dir, "fix"); err == nil || !strings.Contains(out, "conflict markers") {
+		t.Errorf("fix without -write on a conflicted file: err=%v\n%s", err, out)
+	}
+	mustRT(t, dir, "fix", "-write")
+
+	// Each side's change to a different field of the same task survives,
+	// labels merge as a set, adds from both sides stay, theirs' delete holds.
+	if out := mustRT(t, dir, "show", a); !strings.Contains(out, "alpha theirs") || !strings.Contains(out, "InProgress") {
+		t.Errorf("field-level merge lost a side:\n%s", out)
+	}
+	if out := mustRT(t, dir, "show", b); !strings.Contains(out, "Labels:   ui, api") {
+		t.Errorf("labels didn't merge as a set:\n%s", out)
+	}
+	all := mustRT(t, dir, "ls", "-a")
+	if !strings.Contains(all, theirsNew) || !strings.Contains(all, oursNew) || strings.Contains(all, c) {
+		t.Errorf("want both new tasks and no %s:\n%s", c, all)
+	}
+	if data, _ := os.ReadFile(path); !strings.HasPrefix(string(data), "# Task database for rt.") {
+		t.Errorf("merge dropped the header comment:\n%s", data)
+	}
+
+	// Dangling references: reported, then removed by -write.
+	recset(t, dir, a, "-f", "BlockedBy", "-a", "zzzz")
+	out, err := rt(t, dir, "fix")
+	if err == nil || !strings.Contains(out, "BlockedBy zzzz: no such task") {
+		t.Errorf("fix didn't report the dangling reference: err=%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "would") || !strings.Contains(out, "  unlink "+a+" BlockedBy zzzz") {
+		t.Errorf("fix didn't preview the repair:\n%s", out)
+	}
+	if out := mustRT(t, dir, "fix", "-write"); !strings.Contains(out, "unlink "+a+" BlockedBy zzzz") {
+		t.Errorf("fix -write didn't unlink:\n%s", out)
+	}
+	mustRT(t, dir, "fix")
+}
+
+func TestFixMergeConflictsAndCollisions(t *testing.T) {
+	dir := t.TempDir()
+	git := gitRepo(t, dir)
+	path := filepath.Join(dir, dbFile)
+	recins := func(id, title string) {
+		t.Helper()
+		if out, err := exec.Command("recins", "-t", "Task", "-f", "Id", "-v", id, "-f", "Title", "-v", title, "-f", "Status", "-v", "ToDo", path).CombinedOutput(); err != nil {
+			t.Fatalf("recins: %v\n%s", err, out)
+		}
+	}
+	title := func(id string) string {
+		out, err := exec.Command("recsel", "-t", "Task", "-e", "Id = '"+id+"'", "-P", "Title", path).CombinedOutput()
+		if err != nil {
+			t.Fatalf("recsel: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	must(t, git("init", "-q", "-b", "main"))
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "x")
+	must(t, git("add", "."))
+	must(t, git("commit", "-qm", "base"))
+
+	// Both branches retitle x, and both create a task with ID zzzz; theirs
+	// also makes a task blocked by its own zzzz.
+	must(t, git("checkout", "-qb", "theirs"))
+	recset(t, dir, x, "-f", "Title", "-s", "x theirs")
+	recins("zzzz", "theirs zzzz")
+	waiter := addTask(t, dir, "waiter")
+	mustRT(t, dir, "link", waiter, "blocked-by", "zzzz")
+	must(t, git("commit", "-qam", "theirs"))
+
+	must(t, git("checkout", "-q", "main"))
+	recset(t, dir, x, "-f", "Title", "-s", "x ours")
+	recins("zzzz", "ours zzzz")
+	must(t, git("commit", "-qam", "ours"))
+
+	if git("merge", "-q", "theirs") == nil {
+		t.Fatal("merge succeeded as text; the test needs a line conflict")
+	}
+	out, err := rt(t, dir, "fix", "-write")
+	if err == nil || !strings.Contains(out, x+" Title") {
+		t.Errorf("fix -write didn't report the Title conflict: err=%v\n%s", err, out)
+	}
+	renamed := regexp.MustCompile(`rename zzzz → (\w{4})`).FindStringSubmatch(out)
+	if renamed == nil {
+		t.Fatalf("no rename reported for the zzzz collision:\n%s", out)
+	}
+
+	// Markers surround only the Title field; resolve it the way a person would.
+	data, _ := os.ReadFile(path)
+	block := "<<<<<<< ours\nTitle: x ours\n=======\nTitle: x theirs\n>>>>>>> theirs\n"
+	if !strings.Contains(string(data), block) {
+		t.Fatalf("want markers around Title only:\n%s", data)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), block, "Title: x ours\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Still mid-merge as far as git knows; -write must not merge again over
+	// the hand resolution.
+	if out := mustRT(t, dir, "fix", "-write"); strings.Contains(out, "merged") {
+		t.Errorf("fix -write merged again after resolution:\n%s", out)
+	}
+	if got := title(x); got != "x ours" {
+		t.Errorf("hand resolution lost: %s = %q", x, got)
+	}
+
+	if got := title("zzzz"); got != "ours zzzz" {
+		t.Errorf("zzzz = %q, want ours' task", got)
+	}
+	if got := title(renamed[1]); got != "theirs zzzz" {
+		t.Errorf("%s = %q, want theirs' renamed task", renamed[1], got)
+	}
+	if out := mustRT(t, dir, "show", waiter); !strings.Contains(out, "Blocked by:\n"+renamed[1]) {
+		t.Errorf("theirs' reference didn't follow the rename:\n%s", out)
+	}
+}
+
+func TestFixDuplicateIDs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, dbFile)
+	mustRT(t, dir, "init")
+	mustRT(t, dir, "add", "a")
+	mustRT(t, dir, "add", "b")
+	base, _ := os.ReadFile(path)
+	rec := func(id, title string) string {
+		return "\nId: " + id + "\nTitle: " + title + "\nStatus: ToDo\nCreated: Sat, 05 Dec 2026 00:00:00 +0000\n"
+	}
+	write := func(extra string) {
+		t.Helper()
+		if err := os.WriteFile(path, append(slices.Clone(base), extra...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := func() []string {
+		var got []string
+		for line := range strings.Lines(mustRT(t, dir, "ls", "-a")) {
+			got = append(got, strings.Fields(line)[0])
+		}
+		return got
+	}
+
+	// Identical copies collapse; distinct unreferenced copies get a fresh ID
+	// and keep their content.
+	write(rec("yyyy", "same") + rec("yyyy", "same") + rec("zzzz", "first") + rec("zzzz", "second"))
+	if _, err := rt(t, dir, "ls"); err == nil {
+		t.Fatal("ls accepted duplicate IDs")
+	}
+	if out, err := rt(t, dir, "fix"); err == nil || !strings.Contains(out, "  remove identical copy of yyyy") {
+		t.Errorf("fix didn't preview the dedupe: err=%v\n%s", err, out)
+	}
+	out := mustRT(t, dir, "fix", "-write")
+	if !strings.Contains(out, "remove identical copy of yyyy") || !strings.Contains(out, "rename duplicate zzzz → ") {
+		t.Errorf("fix -write output:\n%s", out)
+	}
+	got := ids()
+	if len(got) != 5 {
+		t.Errorf("want a, b, yyyy, zzzz and one renamed task, got %v", got)
+	}
+	all := mustRT(t, dir, "ls", "-a")
+	for _, want := range []string{"same", "first", "second"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("lost task %q:\n%s", want, all)
+		}
+	}
+
+	// A referenced duplicate is ambiguous: reported, file untouched.
+	write(rec("zzzz", "first") + rec("zzzz", "second") +
+		strings.Replace(rec("wwww", "waiter"), "Status: ToDo\n", "Status: ToDo\nBlockedBy: zzzz\n", 1))
+	before, _ := os.ReadFile(path)
+	out, err := rt(t, dir, "fix", "-write")
+	if err == nil || !strings.Contains(out, "duplicate ID zzzz is referenced by wwww") {
+		t.Errorf("referenced duplicate: err=%v\n%s", err, out)
+	}
+	if after, _ := os.ReadFile(path); !slices.Equal(before, after) {
+		t.Error("fix -write changed the file despite an ambiguous duplicate")
+	}
+}

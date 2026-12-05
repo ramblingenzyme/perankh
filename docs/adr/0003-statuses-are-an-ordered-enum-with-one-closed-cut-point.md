@@ -1,0 +1,26 @@
+# 3. Statuses are an ordered enum with one closed cut point
+
+- **Status:** accepted
+- **Date:** 2026-12-05
+
+## Context
+
+Each project should pick its own statuses, including several closed ones
+(`Done`, `WontDo`). `next` and `ls` must know which are closed. Jira's answer,
+status categories plus a Resolution field plus transition rules, is the
+complexity rt avoids.
+
+## Decision
+
+- `%type: Status enum` order is workflow order; the first is the default.
+- `%rt_closed` names the first closed status. It and every status after it
+  are closed.
+- No transition rules. `mv` warns when starting blocked work, never refuses.
+
+## Consequences
+
+- One value carries open vs. closed, checked against the enum.
+- Closed statuses must come last.
+- No Resolution field: the closed status is the reason.
+- Renaming a status means editing the enum and `recset`-ing the records;
+  `recfix` catches any missed.
