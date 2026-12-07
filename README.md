@@ -16,7 +16,8 @@ go install ./cmd/rt
 
 ```sh
 rt init                        # create tasks.rec here
-rt add -t Bug -l ui fix login  # prints the new ID, e.g. k7m2
+rt add -t Bug -l ui fix login  # prints the new ID, e.g. k7m2; flags go
+                               # anywhere, also -p parent, -d description
 rt ls                          # open tasks; -a all, -s status, -t type,
                                # -l label, -p parent, -rec raw records
 rt show k7m2                   # a task and its relations

@@ -37,7 +37,8 @@ func cmdBoard(d *db, args []string, out io.Writer) error {
 
 	cols := d.columns(f, *all)
 	colWide := max(*width/len(cols), minColumnWide)
-	p := painter{color: isTerminal(out) && os.Getenv("NO_COLOR") == ""}
+	_, tty := terminal(out)
+	p := painter{color: tty && os.Getenv("NO_COLOR") == ""}
 	drawn := make([][]line, len(cols))
 	height := 0
 	for i, c := range cols {
@@ -198,8 +199,7 @@ func (d *db) drawCard(t record, wide int, closed bool) []line {
 	rule := strings.Repeat("─", wide-2)
 	lines := []line{{{"╭" + rule + "╮", dim}}}
 	for _, l := range body {
-		gap := strings.Repeat(" ", max(text-l.width(), 0))
-		lines = append(lines, slices.Concat(line{{"│ ", dim}}, l, line{{gap, ""}, {" │", dim}}))
+		lines = append(lines, framed(slices.Concat(line{{" ", ""}}, l), wide-2))
 	}
 	return append(lines, line{{"╰" + rule + "╯", dim}})
 }
@@ -255,15 +255,18 @@ func fit(s string, w int) string {
 
 func runes(s string) int { return utf8.RuneCountInString(s) }
 
-func isTerminal(out io.Writer) bool {
+func terminal(out io.Writer) (fd int, ok bool) {
 	f, ok := out.(*os.File)
-	return ok && term.IsTerminal(int(f.Fd()))
+	if !ok || !term.IsTerminal(int(f.Fd())) {
+		return 0, false
+	}
+	return int(f.Fd()), true
 }
 
 // termWidth falls back to $COLUMNS, then 100, when out isn't a terminal.
 func termWidth(out io.Writer) int {
-	if f, ok := out.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		if w, _, err := term.GetSize(int(f.Fd())); err == nil {
+	if fd, ok := terminal(out); ok {
+		if w, _, err := term.GetSize(fd); err == nil {
 			return w
 		}
 	}

@@ -3,9 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -33,87 +30,9 @@ type mergeResult struct {
 	renamed   []string
 }
 
-// resolveMerge merges tasks.rec by record if git left it conflicted. It does
-// nothing once rt's own markers replace git's: git keeps the stages until the
-// file is added, and merging from them again would discard every edit since,
-// hand resolutions included.
-func resolveMerge(path string, out io.Writer) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if !hasGitMarkers(string(data)) {
-		return nil
-	}
-	stages, merging, err := mergeStages(filepath.Dir(path))
-	if err != nil || !merging {
-		return err
-	}
-	var files [3]recFile
-	for i, s := range stages {
-		if files[i], err = parseRecFile(s); err != nil {
-			return err
-		}
-	}
-	res, err := merge3(files[0], files[1], files[2])
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, []byte(res.text), 0o644); err != nil {
-		return err
-	}
-	printLines(out, res.renamed)
-	if len(res.conflicts) > 0 {
-		return fmt.Errorf("merged by record; resolve these by hand, then run rt fix again:\n  %s",
-			strings.Join(res.conflicts, "\n  "))
-	}
-	fmt.Fprintln(out, "merged tasks.rec by record")
-	return nil
-}
-
-// hasGitMarkers tells git's conflict markers from rt's, which say "ours".
-func hasGitMarkers(s string) bool {
-	for line := range strings.Lines(s) {
-		if strings.HasPrefix(line, "<<<<<<<") && line != markOurs {
-			return true
-		}
-	}
-	return false
-}
-
-// conflictMarkers returns the line numbers of conflict-start markers.
-func conflictMarkers(s string) []string {
-	var lines []string
-	n := 0
-	for line := range strings.Lines(s) {
-		n++
-		if strings.HasPrefix(line, "<<<<<<<") {
-			lines = append(lines, fmt.Sprint(n))
-		}
-	}
-	return lines
-}
-
-// mergeStages reads git's three index stages for tasks.rec. ok is false when
-// no merge is in progress for it, or there is no git at all.
-func mergeStages(dir string) (stages [3]string, ok bool, err error) {
-	unmerged, err := tool("git", "-C", dir, "ls-files", "-u", "--", dbFile)
-	if err != nil || unmerged == "" {
-		return stages, false, nil
-	}
-	for i := range stages {
-		stages[i], err = tool("git", "-C", dir, "show", fmt.Sprintf(":%d:./%s", i+1, dbFile))
-		// Stage 1 is missing when both branches added the file: empty base.
-		if err != nil && i > 0 {
-			return stages, false, err
-		}
-	}
-	return stages, true, nil
-}
-
-// parseRecFile reads a committed tasks.rec directly, not through recsel: the
-// header comment and descriptor have to survive the merge. Comments between
-// records don't.
+// parseRecFile reads one of git's merge stages, a string rather than a file
+// recsel could open. The header comment and descriptor have to survive the
+// merge; comments between records don't.
 func parseRecFile(s string) (recFile, error) {
 	var f recFile
 	lines := strings.SplitAfter(s, "\n")
@@ -305,84 +224,4 @@ func fields(name string, values []string) string {
 		r = append(r, field{name, v})
 	}
 	return r.String()
-}
-
-// dedupe plans repairs for duplicate IDs a merge git completed cleanly,
-// where nothing records which branch each copy came from. Only cases that
-// need no judgment: identical copies collapse to one, and distinct copies of
-// an ID nothing references get fresh IDs. If any duplicated ID is referenced,
-// it plans nothing: after the merge, no file says which copy a link meant.
-// The returned db reads the file without validating it, since duplicates
-// fail recfix.
-func dedupe(path string) (*db, []step, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	f, err := parseRecFile(string(data))
-	if err != nil {
-		return nil, nil, err
-	}
-
-	positions := map[string][]int{}
-	for i, t := range f.tasks {
-		positions[t.id()] = append(positions[t.id()], i)
-	}
-	g := newGraph(f.tasks)
-
-	type placed struct {
-		pos int
-		step
-	}
-	var planned []placed
-	var blocked []string
-	for id, ps := range positions {
-		if len(ps) < 2 {
-			continue
-		}
-		if refs := g.linkedFrom(id); len(refs) > 0 {
-			blocked = append(blocked, fmt.Sprintf("duplicate ID %s is referenced by %s: rename one copy by hand",
-				id, strings.Join(refs, ", ")))
-			continue
-		}
-		for _, p := range ps[1:] {
-			n := fmt.Sprint(p)
-			if slices.Equal(f.tasks[p], f.tasks[ps[0]]) {
-				planned = append(planned, placed{p, step{"remove identical copy of " + id, func(tx *db) error {
-					_, err := tx.rec("recdel", "--force", "-n", n)
-					return err
-				}}})
-				continue
-			}
-			fresh, err := freshID(func(id string) bool { return len(positions[id]) > 0 })
-			if err != nil {
-				return nil, nil, err
-			}
-			positions[fresh] = []int{p}
-			desc := fmt.Sprintf("rename duplicate %s → %s (%s)", id, fresh, f.tasks[p].title())
-			planned = append(planned, placed{p, step{desc, func(tx *db) error {
-				_, err := tx.rec("recset", "--force", "-n", n, "-f", "Id", "-s", fresh)
-				return err
-			}}})
-		}
-	}
-	if len(blocked) > 0 {
-		slices.Sort(blocked)
-		return nil, nil, errors.New(strings.Join(blocked, "\n"))
-	}
-	if len(planned) == 0 {
-		return nil, nil, nil
-	}
-
-	s, err := readSchema(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Last position first: deleting a record shifts the ones after it.
-	slices.SortFunc(planned, func(a, b placed) int { return b.pos - a.pos })
-	steps := make([]step, len(planned))
-	for i, p := range planned {
-		steps[i] = p.step
-	}
-	return newDB(path, f.tasks, s), steps, nil
 }
