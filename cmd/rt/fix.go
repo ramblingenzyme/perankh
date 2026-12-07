@@ -19,6 +19,9 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("fix", flag.ExitOnError)
 	write := fl.Bool("write", false, "repair what can be repaired")
 	fl.Parse(args)
+	if fl.NArg() > 0 {
+		return errUsage
+	}
 	path, err := findDB()
 	if err != nil {
 		return err
@@ -154,7 +157,7 @@ func resolveMerge(path string, out io.Writer) error {
 	return nil
 }
 
-// hasGitMarkers tells git's conflict markers from rt's, which say "ours".
+// hasGitMarkers tells git's conflict markers from rt's.
 func hasGitMarkers(s string) bool {
 	for line := range strings.Lines(s) {
 		if strings.HasPrefix(line, "<<<<<<<") && line != markOurs {
@@ -202,11 +205,10 @@ func mergeStages(dir string) (stages [3]string, ok bool, err error) {
 // The returned db skips loadDB's recfix, which duplicates fail; recsel
 // reads the file regardless, in the order recdel -n counts.
 func dedupe(path string) (*db, []step, error) {
-	out, err := tool("recsel", "-t", recType, path)
+	desc, tasks, err := readTasks(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks := parseRecords(out)
 
 	positions := map[string][]int{}
 	for i, t := range tasks {
@@ -243,8 +245,8 @@ func dedupe(path string) (*db, []step, error) {
 				return nil, nil, err
 			}
 			positions[fresh] = []int{p}
-			desc := fmt.Sprintf("rename duplicate %s → %s (%s)", id, fresh, tasks[p].title())
-			planned = append(planned, placed{p, step{desc, func(tx *db) error {
+			what := fmt.Sprintf("rename duplicate %s → %s (%s)", id, fresh, tasks[p].title())
+			planned = append(planned, placed{p, step{what, func(tx *db) error {
 				_, err := tx.rec("recset", "--force", "-n", n, "-f", "Id", "-s", fresh)
 				return err
 			}}})
@@ -258,7 +260,7 @@ func dedupe(path string) (*db, []step, error) {
 		return nil, nil, nil
 	}
 
-	s, err := readSchema(path)
+	s, err := readSchema(desc)
 	if err != nil {
 		return nil, nil, err
 	}

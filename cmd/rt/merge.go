@@ -12,10 +12,12 @@ import (
 // task conflict at end of file; merging by record, then by field, leaves only
 // real conflicts: one field changed differently on both sides.
 
+// rt's markers carry an "(rt)" label so fix can tell them from git's, which
+// read "<<<<<<< ours" after git checkout --conflict=merge.
 const (
-	markOurs   = "<<<<<<< ours\n"
+	markOurs   = "<<<<<<< ours (rt)\n"
 	markSplit  = "=======\n"
-	markTheirs = ">>>>>>> theirs\n"
+	markTheirs = ">>>>>>> theirs (rt)\n"
 )
 
 type recFile struct {
@@ -79,7 +81,7 @@ func merge3(base, ours, theirs recFile) (mergeResult, error) {
 	}
 
 	// Single-valued fields merge as values; everything else as sets.
-	single := append(strings.Fields(desc.get("%unique")), "Id")
+	single := append(strings.Fields(strings.Join(desc.all("%unique"), " ")), "Id")
 	baseByID, oursByID, theirsByID := newGraph(base.tasks).byID, newGraph(ours.tasks).byID, newGraph(theirs.tasks).byID
 	emit := func(text string) { b.WriteString("\n" + text) }
 

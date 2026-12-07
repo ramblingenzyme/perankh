@@ -6,7 +6,8 @@ it, query it with `recsel`.
 
 ## Install
 
-Needs GNU recutils on `PATH`, and git for `rt fix -write`.
+Needs GNU recutils on `PATH`, and git for `rt fix -write`. Unix-like systems
+only: locking uses `flock`, and `$EDITOR` runs through `sh`.
 
 ```sh
 go install ./cmd/rt
@@ -17,23 +18,28 @@ go install ./cmd/rt
 ```sh
 rt init                        # create tasks.rec here
 rt add -t Bug -l ui fix login  # prints the new ID, e.g. k7m2; flags go
-                               # anywhere, also -p parent, -d description
+                               # anywhere, also -P priority, -p parent,
+                               # -d description
 rt ls                          # open tasks; -a all, -s status, -t type,
-                               # -l label, -p parent, -rec raw records
-rt show k7m2                   # a task and its relations
-rt next                        # open, unblocked, no open children
+                               # -P priority, -l label, -p parent,
+                               # -rec raw records
+rt show k7m2                   # a task and its relations; -rec raw record
+rt next                        # open, unblocked, no open children; -rec
 rt board                       # kanban; closed statuses share a column
 rt mv k7m2 InProgress
+rt set k7m2 -l api new title   # no editor; also -t, -d, -L drops a label
+rt note k7m2 stuck on CORS     # append a dated note; show lists them
 rt edit k7m2                   # in $VISUAL or $EDITOR
 rt link k7m2 blocked-by x9pa   # or parent, related; unlink undoes
 rt rm k7m2                     # children stay; -r deletes them too
+rt archive -before 2026-06-01  # move closed tasks to tasks-archive.rec
 rt fix                         # report problems and what -write would repair
 ```
 
-`rt` finds `tasks.rec` by walking up from the current directory and checks
-the whole file before every command. Writes take a lock, so scripts can run
-`rt` in parallel. An invalid edit reopens the editor with
-the error; empty the file to cancel.
+`rt` finds `tasks.rec` by walking up from the current directory, stopping at
+the repository root, and checks the whole file before every command. Writes
+take a lock, so scripts can run `rt` in parallel. An invalid edit reopens the
+editor with the error; empty the file to cancel.
 
 ## Schema
 
@@ -43,6 +49,9 @@ The descriptor at the top of `tasks.rec` is the schema. Edit it:
   default. `%rt_closed` names the first closed status. Closing a task
   stamps `Closed` with the date; reopening clears it.
 - `%type: Type enum ...`: your types.
+- `%type: Priority enum ...`: most urgent first. `next`, `ls` and `board`
+  sort by it within a status; unset sorts last. Files from before rt had
+  priorities lack the line: add it to use `-P`.
 - `%rt_level`: one line per level, top first. A parent must sit on a higher
   level than its child. Unlisted types nest anywhere.
 - Any `%constraint` you add is enforced on every write.
@@ -56,12 +65,22 @@ The descriptor at the top of `tasks.rec` is the schema. Edit it:
 `link` refuses missing tasks, cycles and level breaks. Problems from hand
 edits or merges get a warning on every command until fixed.
 
+## Archive
+
+`rt archive` moves closed tasks into `tasks-archive.rec`, next to
+`tasks.rec`, so every command stops re-reading them; `-before` keeps recent
+closes. A closed task whose children are still in `tasks.rec` stays with
+them. Links from remaining tasks to archived ones are dropped, as `rm` drops
+them; the archived tasks keep their own. `rt` doesn't read the archive
+beyond keeping new IDs clear of it: query it with
+`recsel tasks-archive.rec`.
+
 ## Merging
 
 Two branches that each add a task conflict at the end of `tasks.rec`.
 Mid-merge, run `rt fix -write`: it merges by task and field instead of by
 line. Only a field both sides changed differently stays conflicted, between
-`<<<<<<< ours` and `>>>>>>> theirs`. Fix it, run `rt fix`, then
+`<<<<<<< ours (rt)` and `>>>>>>> theirs (rt)`. Fix it, run `rt fix`, then
 `git add tasks.rec`.
 
 `rt fix -write` also gives duplicate IDs fresh ones, drops links to deleted

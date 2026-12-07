@@ -43,7 +43,10 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 			return err
 		}
 		edited := parseRecords(string(b))
+		malformed := notAField(string(b))
 		switch {
+		case malformed != nil:
+			err = malformed
 		case len(edited) == 0:
 			return errors.New("edit cancelled: empty record")
 		case len(edited) == 1 && slices.Equal(edited[0], orig):
@@ -91,6 +94,18 @@ func saveEdit(path string, orig, edited record) (record, error) {
 	}
 	next := d.stampClosed(orig, edited, time.Now())
 	return nil, d.transaction(func(tx *db) error { return tx.replace(orig.id(), next) })
+}
+
+// notAField catches a line parseRecords would read as a field named after
+// the whole line: typically the second line of a value, missing its "+ ".
+func notAField(s string) error {
+	for line := range strings.Lines(s) {
+		line = strings.TrimSuffix(line, "\n")
+		if line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "+") && !strings.Contains(line, ":") {
+			return fmt.Errorf("not a field: %q (start a value's next line with \"+ \")", line)
+		}
+	}
+	return nil
 }
 
 func runEditor(path string) error {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -61,15 +62,15 @@ func loadDB(path string) (*db, error) {
 	if _, err := tool("recfix", path); err != nil {
 		return nil, err
 	}
-	s, err := readSchema(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	out, err := tool("recsel", "-t", recType, path)
+	desc, tasks, err := readTasks(path)
 	if err != nil {
 		return nil, err
 	}
-	return newDB(path, parseRecords(out), s), nil
+	s, err := readSchema(desc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return newDB(path, tasks, s), nil
 }
 
 // lockDB takes the write lock, waiting for any other rt to finish. It locks
@@ -95,6 +96,8 @@ func lockDB() (unlock func(), err error) {
 	return func() { dir.Close() }, nil
 }
 
+// findDB walks up from the working directory, stopping at the repository
+// root: a tasks.rec above it belongs to some other project.
 func findDB() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -109,9 +112,10 @@ func findDB() (string, error) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}
+		_, gitErr := os.Stat(filepath.Join(dir, ".git"))
 		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", fmt.Errorf("no %s here or in any parent directory (run rt init)", dbFile)
+		if parent == dir || gitErr == nil {
+			return "", fmt.Errorf("no %s here or in a parent directory up to the repository root (run rt init)", dbFile)
 		}
 		dir = parent
 	}
@@ -136,6 +140,20 @@ func (d *db) isOpen(id string) bool {
 	return err == nil && !d.isClosed(t.status())
 }
 
+// openBlockers returns the open tasks blocking t or any of its ancestors: work
+// under a blocked epic can't start either.
+func (d *db) openBlockers(t record) []string {
+	var ids []string
+	for _, a := range d.lineage(t.id()) {
+		for _, b := range d.byID[a].blockedBy() {
+			if d.isOpen(b) && !slices.Contains(ids, b) {
+				ids = append(ids, b)
+			}
+		}
+	}
+	return ids
+}
+
 // lookup keeps missing IDs as placeholder rows so dangling references stay
 // visible.
 func (d *db) lookup(ids []string) []record {
@@ -150,11 +168,11 @@ func (d *db) lookup(ids []string) []record {
 	return rs
 }
 
-// sortByStatus is stable: within a status, file order is creation order
-// because recins appends.
-func (d *db) sortByStatus(tasks []record) {
+// sortByStatusPriority is stable: within a status and priority, file order
+// is creation order because recins appends.
+func (d *db) sortByStatusPriority(tasks []record) {
 	slices.SortStableFunc(tasks, func(a, b record) int {
-		return d.rank(a.status()) - d.rank(b.status())
+		return cmp.Or(d.rank(a.status())-d.rank(b.status()), d.urgency(a)-d.urgency(b))
 	})
 }
 
@@ -227,29 +245,38 @@ func (d *db) set(id string, args ...string) error {
 	return err
 }
 
-// replace rewrites a task's fields in place, keeping its position in the
-// file (ls relies on file order). Intermediate steps run with --force
-// because the record is briefly missing mandatory fields; only use it inside
-// a transaction, whose recfix checks the end result.
+// replace turns a task into r, touching only the values that differ so the
+// diff shows only what changed: a value at the same position under the same
+// name is set where it sits, extra values are deleted, new ones appended.
+// The order of fields within r is therefore not carried over. Steps run with
+// --force because intermediate states may break the schema; only use it
+// inside a transaction, whose recfix checks the end result.
 func (d *db) replace(id string, r record) error {
 	old, _ := d.task(id)
 	var names []string
-	for _, f := range old {
+	for _, f := range slices.Concat(old, r) {
 		if f.name != "Id" && !slices.Contains(names, f.name) {
 			names = append(names, f.name)
 		}
 	}
-	if len(names) > 0 {
-		if err := d.set(id, "--force", "-f", strings.Join(names, ","), "-d"); err != nil {
-			return err
+	for _, name := range names {
+		was, now := old.all(name), r.all(name)
+		for k := range min(len(was), len(now)) {
+			if was[k] != now[k] {
+				if err := d.set(id, "--force", "-f", fmt.Sprintf("%s[%d]", name, k), "-s", now[k]); err != nil {
+					return err
+				}
+			}
 		}
-	}
-	for _, f := range r {
-		if f.name == "Id" {
-			continue
+		for k := len(was) - 1; k >= len(now); k-- {
+			if err := d.set(id, "--force", "-f", fmt.Sprintf("%s[%d]", name, k), "-d"); err != nil {
+				return err
+			}
 		}
-		if err := d.set(id, "--force", "-f", f.name, "-a", f.value); err != nil {
-			return err
+		for _, v := range now[min(len(was), len(now)):] {
+			if err := d.set(id, "--force", "-f", name, "-a", v); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -297,6 +324,19 @@ func (d *db) apply(steps []step, out io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// removeSteps deletes tasks and every link to them.
+func (d *db) removeSteps(ids []string) []step {
+	match := make([]string, len(ids))
+	for i, id := range ids {
+		match[i] = "Id = '" + id + "'"
+	}
+	return append(d.unlinkSteps(func(id string) bool { return slices.Contains(ids, id) }),
+		step{"", func(tx *db) error {
+			_, err := tx.rec("recdel", "-e", strings.Join(match, " || "))
+			return err
+		}})
 }
 
 // unlinkSteps removes every relation field pointing at a task gone reports,

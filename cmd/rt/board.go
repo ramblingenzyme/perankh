@@ -62,8 +62,9 @@ type column struct {
 	more   int // closed cards not shown
 }
 
-// columns gives one column per open status, in workflow order, and folds
-// every closed status into a last column, most recently closed first.
+// columns gives one column per open status, in workflow order, most urgent
+// first, and folds every closed status into a last column, most recently
+// closed first.
 func (d *db) columns(f *filter, all bool) []column {
 	var cols []column
 	for _, s := range d.statuses[:d.closed] {
@@ -80,6 +81,9 @@ func (d *db) columns(f *filter, all bool) []column {
 			c.cards = append(c.cards, t)
 		}
 	}
+	for _, c := range cols {
+		slices.SortStableFunc(c.cards, func(a, b record) int { return d.urgency(a) - d.urgency(b) })
+	}
 	// Undated closes, from before rt stamped Closed, parse as zero: oldest.
 	slices.SortStableFunc(closed.cards, func(a, b record) int {
 		return closedAt(b).Compare(closedAt(a))
@@ -89,11 +93,6 @@ func (d *db) columns(f *filter, all bool) []column {
 		closed.cards = closed.cards[:closedShown]
 	}
 	return append(cols, closed)
-}
-
-func closedAt(t record) time.Time {
-	at, _ := time.Parse(dateFormat, t.closed())
-	return at
 }
 
 // span is a run of text in one style; sgr is an ANSI style code, "" for
@@ -173,12 +172,14 @@ func (d *db) drawCard(t record, wide int, closed bool) []line {
 	}
 
 	var head line
-	if !closed && slices.ContainsFunc(t.blockedBy(), d.isOpen) {
+	if !closed && len(d.openBlockers(t)) > 0 {
 		head = append(head, span{"! ", red})
 	}
 	meta := []string{t.id()}
-	if t.typ() != "" {
-		meta = append(meta, t.typ())
+	for _, v := range []string{t.priority(), t.typ()} {
+		if v != "" {
+			meta = append(meta, v)
+		}
 	}
 	if closed && t.status() != d.statuses[d.closed] {
 		meta = append(meta, t.status())

@@ -310,6 +310,12 @@ func TestShowAndNext(t *testing.T) {
 	if got := next(); got[0] != waiting {
 		t.Errorf("next = %v, want %s (InProgress) first", got, waiting)
 	}
+
+	// A blocker on the epic holds back the story under it too.
+	mustRT(t, dir, "unlink", story, "blocked-by", "zzzz")
+	epicBlocker := addTask(t, dir, "epic blocker")
+	mustRT(t, dir, "link", epic, "blocked-by", epicBlocker)
+	wantNext(waiting, epicBlocker)
 }
 
 func TestMvEditRm(t *testing.T) {
@@ -580,7 +586,7 @@ func TestFixMergeConflictsAndCollisions(t *testing.T) {
 
 	// Markers surround only the Title field; resolve it the way a person would.
 	data, _ := os.ReadFile(path)
-	block := "<<<<<<< ours\nTitle: x ours\n=======\nTitle: x theirs\n>>>>>>> theirs\n"
+	block := markOurs + "Title: x ours\n" + markSplit + "Title: x theirs\n" + markTheirs
 	if !strings.Contains(string(data), block) {
 		t.Fatalf("want markers around Title only:\n%s", data)
 	}
@@ -869,5 +875,211 @@ fi`, seen, rtBin, x)
 	}
 	if out := mustRT(t, dir, "show", x); !strings.HasPrefix(out, x+"  reconciled\n") {
 		t.Errorf("after reconciling:\n%s", out)
+	}
+}
+
+// Writes change only the lines that changed: no field moves, so diffs of
+// tasks.rec stay reviewable.
+func TestWritesTouchOnlyChangedLines(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	path := filepath.Join(dir, dbFile)
+	read := func() string {
+		data, err := os.ReadFile(path)
+		must(t, err)
+		return string(data)
+	}
+	x := addTask(t, dir, "-l", "ui", "-l", "db", "-d", "one\ntwo", "first")
+
+	before := read()
+	mustRT(t, dir, "mv", x, "InProgress")
+	if want := strings.Replace(before, "Status: ToDo", "Status: InProgress", 1); read() != want {
+		t.Errorf("mv changed more than Status:\n%s", read())
+	}
+
+	before = read()
+	if out, err := rtWithEditor(t, dir, `sed -i -e 's/^Title: first/Title: renamed/' -e '/^Label: ui/d' "$1"`, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	want := strings.Replace(strings.Replace(before, "Title: first", "Title: renamed", 1), "Label: ui\n", "", 1)
+	if read() != want {
+		t.Errorf("edit changed more than it was asked to:\n%s", read())
+	}
+}
+
+// A value's second line without "+ " would otherwise become a field named
+// after the line, and the text would leave the value without a word.
+func TestEditRejectsBareLine(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "task")
+	script := `if grep -q '^# not a field: "second"' "$1"; then
+	sed -i -e '/^#/d' -e 's/^second$/+ second/' "$1"
+else
+	printf 'Description: first\nsecond\n' >> "$1"
+fi`
+	if out, err := rtWithEditor(t, dir, script, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if out := mustRT(t, dir, "show", x); !strings.HasSuffix(out, "\nfirst\nsecond\n") {
+		t.Errorf("description lost its second line:\n%s", out)
+	}
+}
+
+func TestFixMergeSplitUniqueAndRecreatedConflict(t *testing.T) {
+	dir := t.TempDir()
+	git := gitRepo(t, dir)
+	path := filepath.Join(dir, dbFile)
+
+	must(t, git("init", "-q", "-b", "main"))
+	mustRT(t, dir, "init")
+	data, err := os.ReadFile(path)
+	must(t, err)
+	split := strings.Replace(string(data), "%unique: Title Status ", "%unique: Title\n%unique: Status ", 1)
+	must(t, os.WriteFile(path, []byte(split), 0o644))
+	x := addTask(t, dir, "x")
+	must(t, git("add", "."))
+	must(t, git("commit", "-qm", "base"))
+
+	must(t, git("checkout", "-qb", "theirs"))
+	mustRT(t, dir, "mv", x, "WontDo")
+	must(t, git("commit", "-qam", "theirs"))
+	must(t, git("checkout", "-q", "main"))
+	mustRT(t, dir, "mv", x, "InProgress")
+	must(t, git("commit", "-qam", "ours"))
+	if git("merge", "-q", "theirs") == nil {
+		t.Fatal("merge succeeded as text; the test needs a line conflict")
+	}
+
+	// Status is single-valued through the second %unique line: a conflict,
+	// not both values.
+	for range 2 {
+		out, err := rt(t, dir, "fix", "-write")
+		if err == nil || !strings.Contains(out, x+" Status") {
+			t.Fatalf("want a Status conflict on %s: err=%v\n%s", x, err, out)
+		}
+		// git's own markers here say "ours" too; fix must still merge them.
+		must(t, git("checkout", "--conflict=merge", dbFile))
+	}
+}
+
+// set is edit without an editor, so scripts and agents can change a task.
+func TestSetAndRec(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "-t", "Bug", "-l", "ui", "-d", "old", "old title")
+
+	mustRT(t, dir, "set", x, "-L", "ui", "-l", "api", "-t", "Task", "-d", "", "new", "title")
+	rec := mustRT(t, dir, "show", x, "-rec")
+	for _, want := range []string{"Title: new title\n", "Type: Task\n", "Label: api\n"} {
+		if !strings.Contains(rec, want) {
+			t.Errorf("show -rec missing %q:\n%s", want, rec)
+		}
+	}
+	if strings.Contains(rec, "Label: ui") || strings.Contains(rec, "Description") {
+		t.Errorf("set kept a removed field:\n%s", rec)
+	}
+	if out, err := rt(t, dir, "set", x, "-L", "nope"); err == nil {
+		t.Errorf("removing a missing label succeeded:\n%s", out)
+	}
+	if got := mustRT(t, dir, "next", "-rec"); got != rec {
+		t.Errorf("next -rec = %q, want %q", got, rec)
+	}
+}
+
+func TestNotes(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "x")
+	mustRT(t, dir, "note", x, "found", "the cause")
+	mustRT(t, dir, "note", x, "second: with a colon")
+	out := mustRT(t, dir, "show", x)
+	if !regexp.MustCompile(`Notes:\n\d{4}-\d\d-\d\d \d\d:\d\d found the cause\n.* second: with a colon\n$`).MatchString(out) {
+		t.Errorf("notes missing or out of order:\n%s", out)
+	}
+}
+
+func TestPriority(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	plain := addTask(t, dir, "plain")
+	low := addTask(t, dir, "-P", "P3", "low")
+	urgent := addTask(t, dir, "-P", "P0", "urgent")
+	started := addTask(t, dir, "started")
+	mustRT(t, dir, "mv", started, "InProgress")
+
+	// Started work first whatever its priority, then most urgent, unset last.
+	if got, want := listIDs(t, dir, "next"), []string{started, urgent, low, plain}; !slices.Equal(got, want) {
+		t.Errorf("next = %v, want %v", got, want)
+	}
+	if got := listIDs(t, dir, "ls", "-P", "P3"); !slices.Equal(got, []string{low}) {
+		t.Errorf("ls -P P3 = %v, want [%s]", got, low)
+	}
+	mustRT(t, dir, "set", urgent, "-P", "")
+	if got, want := listIDs(t, dir, "ls", "-s", "ToDo"), []string{low, plain, urgent}; !slices.Equal(got, want) {
+		t.Errorf("after clearing: ls = %v, want %v", got, want)
+	}
+	if out, err := rt(t, dir, "add", "-P", "P9", "bad"); err == nil {
+		t.Errorf("unknown priority accepted:\n%s", out)
+	}
+}
+
+func TestArchive(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	archive := filepath.Join(dir, archiveFile)
+	epic := addTask(t, dir, "-t", "Epic", "epic")
+	child := addTask(t, dir, "-t", "Story", "-p", epic, "child")
+	blocker := addTask(t, dir, "blocker")
+	waiting := addTask(t, dir, "waiting")
+	recent := addTask(t, dir, "recent")
+	mustRT(t, dir, "link", waiting, "blocked-by", blocker)
+	for _, id := range []string{epic, blocker, recent} {
+		mustRT(t, dir, "mv", id, "Done")
+	}
+	for _, id := range []string{epic, blocker} {
+		recset(t, dir, id, "-f", "Closed", "-s", "Mon, 01 Jan 2024 09:00:00 +0000")
+	}
+
+	// recent closed after the cutoff; epic still has an open child.
+	out := mustRT(t, dir, "archive", "-before", "2025-01-01")
+	if !strings.Contains(out, "unlink "+waiting+" BlockedBy "+blocker) || !strings.Contains(out, "archived 1 task(s)") {
+		t.Errorf("archive -before:\n%s", out)
+	}
+	left := listIDs(t, dir, "ls", "-a")
+	slices.Sort(left)
+	want := []string{epic, child, waiting, recent}
+	slices.Sort(want)
+	if !slices.Equal(left, want) {
+		t.Errorf("left in tasks.rec: %v, want %v", left, want)
+	}
+	recsel := func(args ...string) string {
+		out, err := exec.Command("recsel", append(args, archive)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("recsel on the archive: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	if got := recsel("-t", "Task", "-P", "Id"); got != blocker+"\n" {
+		t.Errorf("archive holds %q, want %s", got, blocker)
+	}
+
+	// Once the child closes, the epic can go too. A copy left by an earlier
+	// failed run is skipped, not duplicated.
+	mustRT(t, dir, "mv", child, "WontDo")
+	data, err := os.ReadFile(filepath.Join(dir, dbFile))
+	must(t, err)
+	epicRec := regexp.MustCompile(`(?m)^Created: .*\nId: ` + epic + `\n(?:[^\n]+\n)*`).Find(data)
+	f, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0)
+	must(t, err)
+	_, err = f.Write(append([]byte("\n"), epicRec...))
+	must(t, err)
+	must(t, f.Close())
+	mustRT(t, dir, "archive")
+	if got := listIDs(t, dir, "ls", "-a"); !slices.Equal(got, []string{waiting}) {
+		t.Errorf("after archiving all: %v", got)
+	}
+	if got := recsel("-t", "Task", "-c"); got != "4\n" {
+		t.Errorf("archive holds %q tasks, want 4", got)
 	}
 }

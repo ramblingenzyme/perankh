@@ -13,21 +13,26 @@ type schema struct {
 	statuses []string       // workflow order, as declared in the Status enum
 	closed   int            // index of the first closed status
 	types    []string       // nil when Type isn't an enum
+	priority []string       // most urgent first; nil when Priority isn't an enum
 	levels   map[string]int // type → %rt_level line, 0 at the top
 }
 
-func readSchema(path string) (schema, error) {
-	out, err := tool("recinf", "-d", "-t", recType, path)
+// readTasks returns the Task descriptor and records in one recsel call.
+func readTasks(path string) (desc record, tasks []record, err error) {
+	out, err := tool("recsel", "-d", "-t", recType, path)
 	if err != nil {
-		return schema{}, err
+		return nil, nil, err
 	}
-	descs := parseRecords(out)
-	if len(descs) == 0 {
-		return schema{}, fmt.Errorf("no %%rec: %s descriptor", recType)
+	recs := parseRecords(out)
+	if len(recs) == 0 || recs[0].get("%rec") == "" {
+		return nil, nil, fmt.Errorf("%s: no %%rec: %s descriptor", path, recType)
 	}
-	desc := descs[0]
+	return recs[0], recs[1:], nil
+}
 
+func readSchema(desc record) (schema, error) {
 	var s schema
+	var err error
 	if s.statuses, err = enumValues(desc, "Status"); err != nil {
 		return schema{}, err
 	}
@@ -37,11 +42,17 @@ func readSchema(path string) (schema, error) {
 	if s.types, err = enumValues(desc, "Type"); err != nil {
 		return schema{}, err
 	}
+	if s.priority, err = enumValues(desc, "Priority"); err != nil {
+		return schema{}, err
+	}
 
 	closed := strings.TrimSpace(desc.get("%rt_closed"))
 	s.closed = slices.Index(s.statuses, closed)
 	if s.closed < 0 {
 		return schema{}, fmt.Errorf("%%rt_closed: %q is not a Status value", closed)
+	}
+	if s.closed == 0 {
+		return schema{}, fmt.Errorf("%%rt_closed: %q is the default for new tasks, so it must be open", closed)
 	}
 
 	s.levels = map[string]int{}
@@ -81,6 +92,23 @@ var enumComment = regexp.MustCompile(`\([^)]*\)`)
 func (s schema) rank(status string) int { return slices.Index(s.statuses, status) }
 
 func (s schema) isClosed(status string) bool { return s.rank(status) >= s.closed }
+
+// urgency ranks by declared Priority order; unset sorts after every value.
+func (s schema) urgency(t record) int {
+	if i := slices.Index(s.priority, t.priority()); i >= 0 {
+		return i
+	}
+	return len(s.priority)
+}
+
+// checkPriority refuses a priority the schema can't rank: one outside the
+// enum, or any at all in a file whose schema predates Priority.
+func (s schema) checkPriority(p string) error {
+	if p != "" && s.priority == nil {
+		return errors.New("no Priority in the schema; add %type: Priority enum P0 P1 P2 P3 P4 to tasks.rec")
+	}
+	return oneOf("priority", p, s.priority)
+}
 
 // stampClosed keeps Closed in step with Status: stamped when a task closes,
 // kept while it moves between closed statuses, dropped when it reopens. A

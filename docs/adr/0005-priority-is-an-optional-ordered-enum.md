@@ -1,0 +1,31 @@
+# 5. Priority is an optional ordered enum
+
+- **Status:** accepted
+- **Date:** 2026-12-07
+
+## Context
+
+`next` ordered work by status, then creation order, so a bug filed today sat
+under every older task. Whoever takes the top line, person or agent, worked
+on the wrong thing. Beads ranks issues P0–P4 for the same reason.
+
+## Decision
+
+- An optional `Priority` field, typed `%type: Priority enum P0 P1 P2 P3 P4`
+  in the template. Declared order is urgency order, most urgent first, as
+  with Status.
+- `next` sorts by status (furthest along first), then priority. `ls` and
+  `board` sort by priority within a status. Unset sorts after every value.
+- New tasks get no priority by default.
+- A file whose descriptor has no Priority enum works as before; `-P` is
+  refused there, because rt can't rank values it doesn't know.
+
+## Consequences
+
+- Urgent work rises without reordering the file.
+- Started work still outranks urgent work not begun: finishing beats
+  switching.
+- Existing files need the `%type` line (and `Priority` in `%unique`) added
+  by hand to use it.
+- An unset priority means "unranked", not a middle value, so setting P4 on
+  one task lifts it above every unranked one.

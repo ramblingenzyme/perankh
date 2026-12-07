@@ -1,6 +1,6 @@
 # 1. Store tasks in a per-project recutils file
 
-- **Status:** accepted
+- **Status:** accepted; amended by [ADR 6](0006-archive-closed-tasks-to-a-second-file.md)
 - **Date:** 2026-12-05
 
 ## Context

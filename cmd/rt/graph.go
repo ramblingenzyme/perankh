@@ -41,6 +41,16 @@ func (g graph) linkedFrom(id string) []string {
 	return ids
 }
 
+// lineage returns id and its ancestors, nearest first, stopping at a Parent
+// cycle a merge may have left.
+func (g graph) lineage(id string) []string {
+	ids := []string{id}
+	for p := g.byID[id].parent(); p != "" && !slices.Contains(ids, p); p = g.byID[p].parent() {
+		ids = append(ids, p)
+	}
+	return ids
+}
+
 // subtree returns id and all its descendants. The Contains check stops a
 // Parent cycle a merge may have left from looping forever.
 func (g graph) subtree(id string) []string {

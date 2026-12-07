@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -28,6 +29,23 @@ func (r record) all(name string) []string {
 	return vs
 }
 
+// with returns a copy of r with name's first value set to value, appended if
+// absent, removed if value is empty.
+func (r record) with(name, value string) record {
+	r = slices.Clone(r)
+	i := slices.IndexFunc(r, func(f field) bool { return f.name == name })
+	switch {
+	case i < 0 && value != "":
+		return append(r, field{name, value})
+	case i < 0:
+		return r
+	case value == "":
+		return slices.Delete(r, i, i+1)
+	}
+	r[i].value = value
+	return r
+}
+
 func (r record) String() string {
 	var b strings.Builder
 	for _, f := range r {
@@ -36,7 +54,7 @@ func (r record) String() string {
 	return b.String()
 }
 
-// parseRecords reads recsel/recinf output, which is normalized: one field
+// parseRecords reads recsel output, which is normalized: one field
 // per line, multiline values continued with "+ ".
 func parseRecords(s string) []record {
 	var recs []record
@@ -66,6 +84,24 @@ func parseRecords(s string) []record {
 // dateFormat matches what recutils' %auto writes for Created.
 const dateFormat = time.RFC1123Z
 
+// closedFormats: rt writes dateFormat, but recfix accepts any date getdate
+// parses, so hand-written dates come in other shapes. These are the common
+// ones; anything else sorts as undated.
+var closedFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
+
+// closedAt is zero for undated closes, from before rt stamped Closed.
+func closedAt(t record) time.Time {
+	for _, f := range closedFormats {
+		if at, err := time.Parse(f, t.closed()); err == nil {
+			return at
+		}
+	}
+	return time.Time{}
+}
+
+// noteDateFormat leads each note: sortable, and short enough to read inline.
+const noteDateFormat = "2006-01-02 15:04"
+
 // Accessors for the fields rt gives meaning to. Any other field belongs to
 // the user and only round-trips.
 func (r record) id() string { return r.get("Id") }
@@ -75,6 +111,8 @@ func (r record) title() string { return r.get("Title") }
 func (r record) status() string { return r.get("Status") }
 
 func (r record) typ() string { return r.get("Type") }
+
+func (r record) priority() string { return r.get("Priority") }
 
 func (r record) parent() string { return r.get("Parent") }
 
@@ -89,3 +127,5 @@ func (r record) labels() []string { return r.all("Label") }
 func (r record) blockedBy() []string { return r.all("BlockedBy") }
 
 func (r record) related() []string { return r.all("Related") }
+
+func (r record) notes() []string { return r.all("Note") }

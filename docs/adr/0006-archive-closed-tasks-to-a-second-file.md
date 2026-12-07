@@ -1,0 +1,34 @@
+# 6. Archive closed tasks to a second file
+
+- **Status:** accepted
+- **Date:** 2026-12-07
+- **Amends:** [ADR 1](0001-store-tasks-in-a-per-project-recutils-file.md)
+
+## Context
+
+ADR 1 keeps every task in one `tasks.rec`, and every command runs `recfix`
+and `recsel` over the whole file. Closed tasks pile up forever: after a year
+they dominate the file, slow every command, and fill diffs and merges with
+dead history. Beads compacts old closed issues for the same reason.
+
+## Decision
+
+- `rt archive [-before date]` moves closed tasks into `tasks-archive.rec`,
+  beside `tasks.rec`, under the same descriptor so `recsel` can query it.
+- A closed task with children still in `tasks.rec` stays, so no `Parent`
+  link dangles. Links from remaining tasks to archived ones are dropped;
+  the archived records keep their own outgoing links.
+- The archive is written and checked with `recfix` before tasks leave
+  `tasks.rec`. A failure between the two leaves a copy, never a loss; a
+  retry skips copies already archived unchanged.
+- `rt` reads the archive only in `add`, to keep new IDs off archived ones.
+
+## Consequences
+
+- Commands cost what the open work costs, not the project's history.
+- `show`, `ls` and relation checks don't see archived tasks; history lives
+  in `recsel tasks-archive.rec` and git.
+- `BlockedBy` and `Related` links into the archive are lost from the
+  remaining tasks.
+- Two files to commit, and both can conflict in a merge. `rt fix -write`
+  merges only `tasks.rec`: archive conflicts are resolved by hand.
