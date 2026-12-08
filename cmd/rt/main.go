@@ -60,7 +60,7 @@ var commands = []command{
 	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", readDB, cmdRm},
 	{"link", "<id> parent|blocked-by|related <id>", "link two tasks", writeDB, cmdLink},
 	{"unlink", "<id> parent|blocked-by|related <id>", "remove a link", writeDB, cmdUnlink},
-	{"archive", "[-before date]", "move closed tasks to " + archiveFile, writeDB, cmdArchive},
+	{"archive", "[-before date | id...]", "move closed tasks to " + archiveFile + "; with IDs, only those", writeDB, cmdArchive},
 	{"fix", "[-write]", "report problems; -write repairs what it can", noDB, cmdFix},
 }
 
@@ -150,20 +150,13 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	if title == "" {
 		return errUsage
 	}
-	if err := errors.Join(oneOf("type", *typ, d.types), d.checkPriority(*prio)); err != nil {
-		return err
-	}
 	for _, ref := range append(slices.Clone(blockers), *parent) {
 		if _, err := d.task(ref); ref != "" && err != nil {
 			return err
 		}
 	}
 
-	archived, err := archivedIDs(d.path)
-	if err != nil {
-		return err
-	}
-	id, err := freshID(func(id string) bool { return d.has(id) || archived(id) })
+	id, err := newIDPool(d.path).fresh(d.has)
 	if err != nil {
 		return err
 	}
@@ -180,6 +173,9 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 		if !slices.Contains(r.blockedBy(), b) {
 			r = append(r, field{"BlockedBy", b})
 		}
+	}
+	if err := d.checkValues(nil, r); err != nil {
+		return err
 	}
 	// A transaction, not a bare insert, so a parent on the wrong level is
 	// refused like it is in link.
@@ -367,11 +363,10 @@ func cmdLink(d *db, args []string, _ io.Writer) error {
 		return nil
 	}
 
-	op := "-a"
 	if rel == "Parent" {
-		op = "-S"
+		return d.change(from, source.with(rel, to))
 	}
-	return d.transaction(func(tx *db) error { return tx.set(from, "-f", rel, op, to) })
+	return d.change(from, source.plus(rel, to))
 }
 
 // cmdMv warns rather than refuses when starting blocked work: next is
@@ -385,11 +380,7 @@ func cmdMv(d *db, args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := oneOf("status", status, d.statuses); err != nil {
-		return err
-	}
-	moved := d.stampClosed(t, t.with("Status", status), time.Now())
-	if err := d.transaction(func(tx *db) error { return tx.replace(id, moved) }); err != nil {
+	if err := d.change(id, t.with("Status", status)); err != nil {
 		return err
 	}
 	if open := d.openBlockers(t); status != d.statuses[0] && !d.isClosed(status) && len(open) > 0 {
@@ -426,10 +417,8 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	fl.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "t":
-			errs = append(errs, oneOf("type", f.Value.String(), d.types))
 			next = next.with("Type", f.Value.String())
 		case "P":
-			errs = append(errs, d.checkPriority(f.Value.String()))
 			next = next.with("Priority", f.Value.String())
 		case "d":
 			next = next.with("Description", f.Value.String())
@@ -440,16 +429,18 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 			errs = append(errs, fmt.Errorf("%s has no label %q", id, l))
 		}
 	}
-	next = slices.DeleteFunc(next, func(f field) bool { return f.name == "Label" && slices.Contains(drop, f.value) })
+	for _, l := range drop {
+		next = next.without("Label", l)
+	}
 	for _, l := range add {
 		if !slices.Contains(next.labels(), l) {
-			next = append(next, field{"Label", l})
+			next = next.plus("Label", l)
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return d.transaction(func(tx *db) error { return tx.replace(id, next) })
+	return d.change(id, next)
 }
 
 // cmdNote appends rather than edits, so a later session finds the history,
@@ -460,11 +451,12 @@ func cmdNote(d *db, args []string, _ io.Writer) error {
 		return errUsage
 	}
 	id, text := args[0], strings.Join(args[1:], " ")
-	if _, err := d.task(id); err != nil {
+	t, err := d.task(id)
+	if err != nil {
 		return err
 	}
 	note := time.Now().Format(noteDateFormat) + " " + text
-	return d.transaction(func(tx *db) error { return tx.set(id, "-f", "Note", "-a", note) })
+	return d.change(id, t.plus("Note", note))
 }
 
 // cmdRm leaves children in place, parentless, unless -r asks for the whole
@@ -522,15 +514,15 @@ func cmdUnlink(d *db, args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	source, _ := d.task(from)
-	owner, n := from, slices.Index(source.all(rel), to)
-	if target, err := d.task(to); n < 0 && rel == "Related" && err == nil {
-		owner, n = to, slices.Index(target.all(rel), from)
+	owner, _ := d.task(from)
+	other := to
+	if target, err := d.task(to); !slices.Contains(owner.all(rel), to) && rel == "Related" && err == nil {
+		owner, other = target, from
 	}
-	if n < 0 {
+	if !slices.Contains(owner.all(rel), other) {
 		return fmt.Errorf("%s has no %s link to %s", from, rel, to)
 	}
-	return d.set(owner, "-f", fmt.Sprintf("%s[%d]", rel, n), "-d")
+	return d.change(owner.id(), owner.without(rel, other))
 }
 
 // parseLink accepts relation names in any case, with or without hyphens:

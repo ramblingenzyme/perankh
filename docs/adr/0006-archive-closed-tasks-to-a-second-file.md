@@ -1,6 +1,6 @@
 # 6. Archive closed tasks to a second file
 
-- **Status:** accepted
+- **Status:** accepted; amended by [ADR 7](0007-every-new-id-avoids-archived-ones.md)
 - **Date:** 2026-12-07
 - **Amends:** [ADR 1](0001-store-tasks-in-a-per-project-recutils-file.md)
 

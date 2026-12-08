@@ -46,6 +46,16 @@ func (r record) with(name, value string) record {
 	return r
 }
 
+// plus returns a copy of r with value added under name, after its fields.
+func (r record) plus(name, value string) record {
+	return append(slices.Clone(r), field{name, value})
+}
+
+// without returns a copy of r with every name field holding value removed.
+func (r record) without(name, value string) record {
+	return slices.DeleteFunc(slices.Clone(r), func(f field) bool { return f.name == name && f.value == value })
+}
+
 func (r record) String() string {
 	var b strings.Builder
 	for _, f := range r {

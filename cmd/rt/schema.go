@@ -110,17 +110,33 @@ func (s schema) checkPriority(p string) error {
 	return oneOf("priority", p, s.priority)
 }
 
+// checkValues refuses enum values next brings in that the schema doesn't
+// accept, naming the ones it does, which recfix's error doesn't. Values prev
+// already had pass: a Priority from before the schema typed it still
+// round-trips.
+func (s schema) checkValues(prev, next record) error {
+	added := func(get func(record) string) string {
+		if v := get(next); v != get(prev) {
+			return v
+		}
+		return ""
+	}
+	return errors.Join(
+		oneOf("status", added(record.status), s.statuses),
+		oneOf("type", added(record.typ), s.types),
+		s.checkPriority(added(record.priority)))
+}
+
 // stampClosed keeps Closed in step with Status: stamped when a task closes,
 // kept while it moves between closed statuses, dropped when it reopens. A
 // Closed date already in next wins, so edit can backdate. Tasks closed
 // before rt tracked this stay undated rather than get a wrong date.
 func (s schema) stampClosed(prev, next record, now time.Time) record {
-	next = slices.Clone(next)
 	switch {
 	case !s.isClosed(next.status()):
-		return slices.DeleteFunc(next, func(f field) bool { return f.name == "Closed" })
+		return next.with("Closed", "")
 	case !s.isClosed(prev.status()) && next.closed() == "":
-		return append(next, field{"Closed", now.Format(dateFormat)})
+		return next.plus("Closed", now.Format(dateFormat))
 	}
 	return next
 }

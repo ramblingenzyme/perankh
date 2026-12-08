@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"time"
 
 	"golang.org/x/term"
 )
@@ -102,8 +101,7 @@ func saveEdit(path string, orig, edited record) (record, error) {
 	if !slices.Equal(current, orig) {
 		return current, nil
 	}
-	next := d.stampClosed(orig, edited, time.Now())
-	return nil, d.transaction(func(tx *db) error { return tx.replace(orig.id(), next) })
+	return nil, d.change(orig.id(), edited)
 }
 
 // notAField catches a line parseRecords would read as a field named after

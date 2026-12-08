@@ -581,6 +581,15 @@ func TestFixMergeConflictsAndCollisions(t *testing.T) {
 	if git("merge", "-q", "theirs") == nil {
 		t.Fatal("merge succeeded as text; the test needs a line conflict")
 	}
+	// The zzzz rename draws an ID, which needs a readable archive.
+	archive := filepath.Join(dir, archiveFile)
+	if err := os.WriteFile(archive, []byte("<<<<<<< HEAD\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := rt(t, dir, "fix", "-write"); err == nil || !strings.Contains(out, "conflict markers at "+archiveFile) {
+		t.Errorf("merge renamed without checking the archive: err=%v\n%s", err, out)
+	}
+	must(t, os.Remove(archive))
 	out, err := rt(t, dir, "fix", "-write")
 	if err == nil || !strings.Contains(out, x+" Title") {
 		t.Errorf("fix -write didn't report the Title conflict: err=%v\n%s", err, out)
@@ -678,6 +687,36 @@ func TestFixDuplicateIDs(t *testing.T) {
 	if after, _ := os.ReadFile(path); !slices.Equal(before, after) {
 		t.Error("fix -write changed the file despite an ambiguous duplicate")
 	}
+}
+
+// Every new ID is checked against the archive. A random draw can't be steered
+// onto an archived ID, so a conflicted archive stands in: each path that
+// draws must refuse it rather than skip the check.
+func TestNewIDsCheckTheArchive(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	base, _ := os.ReadFile(filepath.Join(dir, dbFile))
+	conflicted := func() {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, archiveFile), []byte("<<<<<<< HEAD\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(args ...string) {
+		t.Helper()
+		if out, err := rt(t, dir, args...); err == nil || !strings.Contains(out, "conflict markers at "+archiveFile) {
+			t.Errorf("rt %v drew an ID without the archive: err=%v\n%s", args, err, out)
+		}
+	}
+
+	conflicted()
+	refused("add", "x")
+
+	dup := "\nId: zzzz\nTitle: first\nStatus: ToDo\n\nId: zzzz\nTitle: second\nStatus: ToDo\n"
+	if err := os.WriteFile(filepath.Join(dir, dbFile), append(base, dup...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused("fix", "-write")
 }
 
 func TestClosedDate(t *testing.T) {
@@ -932,6 +971,26 @@ fi`
 	}
 }
 
+// edit's errors name the accepted values, like set's, rather than recfix's.
+func TestEditRejectsUnknownEnumValue(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "task")
+	script := `if grep -q '^# unknown priority "P9" (one of: P0 P1 P2 P3 P4)' "$1"; then
+	sed -i -e '/^#/d' -e 's/^Priority: P9$/Priority: P1/' "$1"
+elif grep -q '^#' "$1"; then
+	: > "$1"
+else
+	echo 'Priority: P9' >> "$1"
+fi`
+	if out, err := rtWithEditor(t, dir, script, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if out := mustRT(t, dir, "show", x); !strings.Contains(out, "Priority:  P1") {
+		t.Errorf("priority not saved after the fix:\n%s", out)
+	}
+}
+
 func TestFixMergeSplitUniqueAndRecreatedConflict(t *testing.T) {
 	dir := t.TempDir()
 	git := gitRepo(t, dir)
@@ -990,6 +1049,12 @@ func TestSetAndRec(t *testing.T) {
 	}
 	if got := mustRT(t, dir, "next", "-rec"); got != rec {
 		t.Errorf("next -rec = %q, want %q", got, rec)
+	}
+
+	// -L alone, with no other change to copy the task first.
+	mustRT(t, dir, "set", x, "-L", "api")
+	if rec := mustRT(t, dir, "show", x, "-rec"); strings.Contains(rec, "Label") {
+		t.Errorf("set -L kept the label:\n%s", rec)
 	}
 }
 
@@ -1087,6 +1152,40 @@ func TestArchive(t *testing.T) {
 	}
 	if got := recsel("-t", "Task", "-c"); got != "4\n" {
 		t.Errorf("archive holds %q tasks, want 4", got)
+	}
+}
+
+func TestArchiveByID(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	epic := addTask(t, dir, "epic")
+	child := addTask(t, dir, "-p", epic, "child")
+	open := addTask(t, dir, "open")
+	other := addTask(t, dir, "other")
+	for _, id := range []string{epic, child, other} {
+		mustRT(t, dir, "mv", id, "Done")
+	}
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if out, err := rt(t, dir, append([]string{"archive"}, args...)...); err == nil || !strings.Contains(out, want) {
+			t.Errorf("rt archive %v: want refusal %q, got err=%v\n%s", args, want, err, out)
+		}
+	}
+	refused(open+" is ToDo, not closed; close it first: rt mv "+open+" Done|WontDo", open)
+	refused("name them too: rt archive "+epic+" "+child, epic)
+	refused("give one or the other", "-before", "2025-01-01", other)
+	refused(`no task "zzzz"`, "zzzz")
+
+	// Only the named tasks go, even though other is closed too.
+	if out := mustRT(t, dir, "archive", epic, child); !strings.Contains(out, "archived 2 task(s)") {
+		t.Errorf("archive by ID:\n%s", out)
+	}
+	left := listIDs(t, dir, "ls", "-a")
+	slices.Sort(left)
+	want := []string{open, other}
+	slices.Sort(want)
+	if !slices.Equal(left, want) {
+		t.Errorf("left in tasks.rec: %v, want %v", left, want)
 	}
 }
 

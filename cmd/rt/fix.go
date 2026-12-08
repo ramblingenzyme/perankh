@@ -141,7 +141,7 @@ func resolveMerge(path string, out io.Writer) error {
 			return err
 		}
 	}
-	res, err := merge3(files[0], files[1], files[2])
+	res, err := merge3(files[0], files[1], files[2], newIDPool(path))
 	if err != nil {
 		return err
 	}
@@ -215,6 +215,7 @@ func dedupe(path string) (*db, []step, error) {
 		positions[t.id()] = append(positions[t.id()], i)
 	}
 	g := newGraph(tasks)
+	pool := newIDPool(path)
 
 	type placed struct {
 		pos int
@@ -240,7 +241,7 @@ func dedupe(path string) (*db, []step, error) {
 				}}})
 				continue
 			}
-			fresh, err := freshID(func(id string) bool { return len(positions[id]) > 0 })
+			fresh, err := pool.fresh(func(id string) bool { return len(positions[id]) > 0 })
 			if err != nil {
 				return nil, nil, err
 			}

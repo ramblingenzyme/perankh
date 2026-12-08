@@ -20,26 +20,11 @@ const archiveFile = "tasks-archive.rec"
 // dropped, as rm drops them, and the archived tasks keep their own.
 func cmdArchive(d *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("archive", flag.ExitOnError)
-	before := fl.String("before", "", "only tasks closed before this date (YYYY-MM-DD); undated closes count as old")
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return errUsage
+	before := fl.String("before", "", "only tasks closed before this date (YYYY-MM-DD); undated closes count as old. Not with IDs")
+	ids, err := d.archiveSelection(*before, parseInterspersed(fl, args))
+	if err != nil {
+		return err
 	}
-	cutoff := time.Now()
-	if *before != "" {
-		var err error
-		if cutoff, err = time.ParseInLocation(time.DateOnly, *before, time.Local); err != nil {
-			return fmt.Errorf("-before: want YYYY-MM-DD, got %q", *before)
-		}
-	}
-
-	var ids []string
-	for _, t := range d.tasks {
-		if d.isClosed(t.status()) && closedAt(t).Before(cutoff) {
-			ids = append(ids, t.id())
-		}
-	}
-	ids = d.withoutStayingChildren(ids)
 	if len(ids) == 0 {
 		fmt.Fprintln(out, "nothing to archive")
 		return nil
@@ -59,6 +44,66 @@ func cmdArchive(d *db, args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "archived %d task(s) to %s\n", len(ids), archiveFile)
 	return nil
+}
+
+// archiveSelection picks the tasks to archive: the named ones, or every closed
+// task closed before the cutoff. Named tasks are refused rather than skipped
+// when they can't go, since the caller asked for them by name.
+func (d *db) archiveSelection(before string, named []string) ([]string, error) {
+	if len(named) > 0 {
+		if before != "" {
+			return nil, errors.New("-before selects by date, IDs select by name: give one or the other")
+		}
+		return d.checkArchivable(named)
+	}
+	cutoff := time.Now()
+	if before != "" {
+		var err error
+		if cutoff, err = time.ParseInLocation(time.DateOnly, before, time.Local); err != nil {
+			return nil, fmt.Errorf("-before: want YYYY-MM-DD, got %q", before)
+		}
+	}
+	var ids []string
+	for _, t := range d.tasks {
+		if d.isClosed(t.status()) && closedAt(t).Before(cutoff) {
+			ids = append(ids, t.id())
+		}
+	}
+	return d.withoutStayingChildren(ids), nil
+}
+
+// checkArchivable refuses named tasks that are missing, open, or have
+// children left behind, which would leave a Parent link dangling.
+func (d *db) checkArchivable(named []string) ([]string, error) {
+	var ids []string
+	for _, id := range named {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	var errs []error
+	for _, id := range ids {
+		t, err := d.task(id)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !d.isClosed(t.status()) {
+			errs = append(errs, fmt.Errorf("%s is %s, not closed; close it first: rt mv %s %s",
+				id, t.status(), id, strings.Join(d.statuses[d.closed:], "|")))
+		}
+		var staying []string
+		for _, c := range d.from("Parent", id) {
+			if !slices.Contains(ids, c) {
+				staying = append(staying, c)
+			}
+		}
+		if len(staying) > 0 {
+			errs = append(errs, fmt.Errorf("%s has children you didn't name: %s; name them too: rt archive %s",
+				id, strings.Join(staying, " "), strings.Join(slices.Concat(ids, staying), " ")))
+		}
+	}
+	return ids, errors.Join(errs...)
 }
 
 // withoutStayingChildren drops from ids every task with a child not in ids,
@@ -125,19 +170,4 @@ func appendArchive(path string, desc record, tasks []record) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
-}
-
-// archivedIDs reports whether an ID is taken in the archive, so add never
-// reuses one: a reused ID would collide the next time its task is archived.
-func archivedIDs(dbPath string) (func(id string) bool, error) {
-	path := filepath.Join(filepath.Dir(dbPath), archiveFile)
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return func(string) bool { return false }, nil
-	}
-	_, tasks, err := readTasks(path)
-	if err != nil {
-		return nil, err
-	}
-	byID := newGraph(tasks).byID
-	return func(id string) bool { _, ok := byID[id]; return ok }, nil
 }

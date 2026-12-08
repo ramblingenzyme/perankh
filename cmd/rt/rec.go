@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -239,6 +240,21 @@ func (d *db) transaction(fn func(tx *db) error) error {
 	return os.Rename(tx.path, d.path)
 }
 
+// change turns task id into next under the rules every task write follows:
+// enum values the schema accepts, Closed in step with Status, and a
+// minimal-diff replace inside a transaction. The caller holds lockDB.
+func (d *db) change(id string, next record) error {
+	prev, err := d.task(id)
+	if err != nil {
+		return err
+	}
+	if err := d.checkValues(prev, next); err != nil {
+		return err
+	}
+	next = d.stampClosed(prev, next, time.Now())
+	return d.transaction(func(tx *db) error { return tx.replace(id, next) })
+}
+
 // set runs recset on one task. id must belong to an existing task: the
 // schema's Id regexp is what makes it safe to splice into the expression.
 func (d *db) set(id string, args ...string) error {
@@ -283,19 +299,61 @@ func (d *db) replace(id string, r record) error {
 	return nil
 }
 
-// freshID draws random IDs until taken says no. Ten misses in a row means
-// the ID space is nearly full.
-func freshID(taken func(id string) bool) (string, error) {
+// idPool hands out every new task ID, so none matches an archived task: that
+// task's ID would collide the next time rt archive ran.
+type idPool struct {
+	dbPath   string
+	archived map[string]bool // read on the first draw
+}
+
+func newIDPool(dbPath string) *idPool { return &idPool{dbPath: dbPath} }
+
+// fresh draws random IDs until one is neither archived nor taken. Ten misses
+// in a row means the ID space is nearly full.
+func (p *idPool) fresh(taken func(id string) bool) (string, error) {
+	if err := p.readArchive(); err != nil {
+		return "", err
+	}
 	for range 10 {
 		b := make([]byte, idLen)
 		for i := range b {
 			b[i] = idAlphabet[rand.IntN(len(idAlphabet))]
 		}
-		if id := string(b); !taken(id) {
+		if id := string(b); !p.archived[id] && !taken(id) {
 			return id, nil
 		}
 	}
 	return "", errors.New("no free task ID after 10 tries")
+}
+
+// readArchive refuses an archive with conflict markers rather than draw an
+// ID it can't check against.
+func (p *idPool) readArchive() error {
+	if p.archived != nil {
+		return nil
+	}
+	path := filepath.Join(filepath.Dir(p.dbPath), archiveFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		p.archived = map[string]bool{}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if marks := conflictMarkers(string(data)); len(marks) > 0 {
+		return fmt.Errorf("unresolved conflict markers at %s:%s; resolve them by hand so new IDs can avoid archived ones",
+			archiveFile, strings.Join(marks, ","))
+	}
+	_, tasks, err := readTasks(path)
+	if err != nil {
+		return err
+	}
+	p.archived = map[string]bool{}
+	for _, t := range tasks {
+		p.archived[t.id()] = true
+	}
+	return nil
 }
 
 // step is one change to the database: what it does, in words, and doing it.

@@ -38,6 +38,7 @@ rt edit k7m2                   # in $VISUAL or $EDITOR; needs a terminal
 rt link k7m2 blocked-by x9pa   # or parent, related; unlink undoes
 rt rm k7m2                     # children stay; -r deletes them too
 rt archive -before 2026-06-01  # move closed tasks to tasks-archive.rec
+rt archive k7m2 p3x9           # only these closed tasks
 rt fix                         # report problems and what -write would repair
 ```
 
@@ -91,11 +92,14 @@ edits or merges get a warning on every command until fixed.
 
 `rt archive` moves closed tasks into `tasks-archive.rec`, next to
 `tasks.rec`, so every command stops re-reading them; `-before` keeps recent
-closes. A closed task whose children are still in `tasks.rec` stays with
-them. Links from remaining tasks to archived ones are dropped, as `rm` drops
-them; the archived tasks keep their own. `rt` doesn't read the archive
-beyond keeping new IDs clear of it: query it with
-`recsel tasks-archive.rec`.
+closes, and IDs archive only those tasks. A closed task whose children are
+still in `tasks.rec` stays with them; named by ID, it's refused until you
+name the children too. Links from remaining tasks to archived ones are
+dropped, as `rm` drops them; the archived tasks keep their own. `rt`
+doesn't read the archive beyond keeping new IDs clear of it: query it with
+`recsel tasks-archive.rec`. Because of that check, commands that create IDs
+(`add`, and `fix -write` when it renames a duplicate) refuse to run while
+the archive has unresolved merge conflicts.
 
 ## Merging
 

@@ -56,10 +56,10 @@ func parseRecFile(s string) (recFile, error) {
 	return f, nil
 }
 
-func merge3(base, ours, theirs recFile) (mergeResult, error) {
+func merge3(base, ours, theirs recFile, pool *idPool) (mergeResult, error) {
 	var res mergeResult
 	var err error
-	if theirs, res.renamed, err = renameCollisions(base, ours, theirs); err != nil {
+	if theirs, res.renamed, err = renameCollisions(base, ours, theirs, pool); err != nil {
 		return res, err
 	}
 
@@ -180,7 +180,7 @@ func mergeSet(base, ours, theirs []string) []string {
 // the same ID but different content. Theirs is renamed, along with every
 // reference to it in theirs: since the ID isn't in base, every such
 // reference was made on theirs and means theirs' task.
-func renameCollisions(base, ours, theirs recFile) (recFile, []string, error) {
+func renameCollisions(base, ours, theirs recFile, pool *idPool) (recFile, []string, error) {
 	baseByID, oursByID := newGraph(base.tasks).byID, newGraph(ours.tasks).byID
 	used := map[string]bool{}
 	for _, f := range []recFile{base, ours, theirs} {
@@ -196,7 +196,7 @@ func renameCollisions(base, ours, theirs recFile) (recFile, []string, error) {
 		if _, inBase := baseByID[id]; inBase || !inOurs || slices.Equal(o, t) {
 			continue
 		}
-		fresh, err := freshID(func(id string) bool { return used[id] })
+		fresh, err := pool.fresh(func(id string) bool { return used[id] })
 		if err != nil {
 			return theirs, nil, err
 		}

@@ -27,9 +27,11 @@ real git repository with `gitRepo`.
 - Writes go through `db.transaction`, never straight to `tasks.rec`. The
   exceptions are `fix -write`'s merge and `archive`, and both are justified
   in their ADRs.
-- A change to a task goes through `db.replace`, which touches only values
-  that differ, so `tasks.rec` diffs stay reviewable. Don't rewrite whole
-  records.
+- A command changes a task by handing the new record to `db.change`, which
+  checks enum values, stamps `Closed`, and runs `db.replace` in a
+  transaction. `replace` touches only values that differ, so `tasks.rec`
+  diffs stay reviewable. Don't rewrite whole records or call `recset`
+  from a command.
 - An ID may be spliced into a recutils expression only after checking it
   belongs to an existing task (see `db.set`).
 - Commands an agent may run must never wait on a terminal: `edit` refuses
