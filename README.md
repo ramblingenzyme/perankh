@@ -20,7 +20,8 @@ rt init                        # create tasks.rec here
 rt onboard                     # setup steps for an agent; see Agents
 rt add -t Bug -l ui fix login  # prints the new ID, e.g. k7m2; flags go
                                # anywhere, also -P priority, -p parent,
-                               # -b blocker, -d description
+                               # -b blocker, -d description,
+                               # -f Field=value for fields you add
 rt ls                          # open tasks; -a all, -s status, -t type,
                                # -P priority, -l label, -p parent,
                                # -rec raw records
@@ -31,7 +32,8 @@ rt board                       # kanban; closed statuses share a column
 rt tree                        # goals and what they need, start work last
 rt graph | dot -Tsvg > g.svg   # whole graph as DOT; -a includes closed
 rt mv k7m2 InProgress
-rt set k7m2 -l api new title   # no editor; also -t, -d, -L drops a label
+rt set k7m2 -l api new title   # no editor; also -t, -d, -f, -L drops
+                               # a label; an empty value clears it
 rt note k7m2 stuck on CORS     # append a dated note; show lists them
 rt edit k7m2                   # in $VISUAL or $EDITOR; needs a terminal
                                # unless RT_EDIT_NO_TTY=1
@@ -77,6 +79,9 @@ The descriptor at the top of `tasks.rec` is the schema. Edit it:
   task, add `Priority` to `%mandatory`, after giving existing tasks one.
 - `%rt_level`: one line per level, top first. A parent must sit on a higher
   level than its child. Unlisted types nest anywhere.
+- Your own fields: declare them, e.g. `%type: Estimate int`, then set them
+  with `-f Estimate=3` on `add` and `set`. recutils checks the values;
+  enum errors list the accepted ones.
 - Any `%constraint` you add is enforced on every write.
 
 ## Relations

@@ -44,7 +44,7 @@ const (
 
 var commands = []command{
 	{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
-	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-b blocker]... [-d description] title", "add a task, print its ID", writeDB, cmdAdd},
+	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-b blocker]... [-d description] [-f field=value]... title", "add a task, print its ID", writeDB, cmdAdd},
 	{"ls", "[flags]", "list open tasks; rt ls -h for filters", readDB, cmdLs},
 	{"show", "[-rec] <id>", "a task and its relations, both directions", readDB, cmdShow},
 	{"next", "[-rec]", "open tasks with no open blockers or children", readDB, cmdNext},
@@ -54,7 +54,7 @@ var commands = []command{
 	{"graph", "[-a]", "the task graph as graphviz DOT, e.g. rt graph | dot -Tsvg", readDB, cmdGraph},
 	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", readDB, cmdBoard},
 	{"mv", "<id> <status>", "change a task's status", writeDB, cmdMv},
-	{"set", "<id> [-t type] [-P priority] [-d description] [-l label]... [-L label]... [title]", "change fields without an editor; -L removes a label", writeDB, cmdSet},
+	{"set", "<id> [-t type] [-P priority] [-d description] [-l label]... [-L label]... [-f field=value]... [title]", "change fields without an editor; -L removes a label, -f sets a field you added to the schema", writeDB, cmdSet},
 	{"note", "<id> text", "append a dated note to a task", writeDB, cmdNote},
 	{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", readDB, cmdEdit},
 	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", readDB, cmdRm},
@@ -146,9 +146,15 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	var blockers listFlag
 	fl.Var(&blockers, "b", "task this one is blocked by (repeatable)")
 	desc := fl.String("d", "", "description")
+	var extra listFlag
+	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
 	title := strings.Join(parseInterspersed(fl, args), " ")
 	if title == "" {
 		return errUsage
+	}
+	userFields, err := d.userFields(extra)
+	if err != nil {
+		return err
 	}
 	for _, ref := range append(slices.Clone(blockers), *parent) {
 		if _, err := d.task(ref); ref != "" && err != nil {
@@ -169,6 +175,11 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	for _, l := range labels {
 		r = append(r, field{"Label", l})
 	}
+	for _, f := range userFields {
+		if f.value != "" {
+			r = append(r, f)
+		}
+	}
 	for _, b := range blockers {
 		if !slices.Contains(r.blockedBy(), b) {
 			r = append(r, field{"BlockedBy", b})
@@ -180,7 +191,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	// A transaction, not a bare insert, so a parent on the wrong level is
 	// refused like it is in link.
 	if err := d.transaction(func(tx *db) error { return tx.insert(r) }); err != nil {
-		return err
+		return d.explainWrite(err, userFields)
 	}
 	fmt.Fprintln(out, id)
 	return nil
@@ -389,8 +400,8 @@ func cmdMv(d *db, args []string, _ io.Writer) error {
 	return nil
 }
 
-// cmdSet is edit for scripts and agents. An empty -t, -P or -d clears it;
-// Status has mv, and relations have link and unlink.
+// cmdSet is edit for scripts and agents. An empty -t, -P, -d or -f value
+// clears it; Status has mv, and relations have link and unlink.
 func cmdSet(d *db, args []string, _ io.Writer) error {
 	fl := flag.NewFlagSet("set", flag.ExitOnError)
 	fl.String("t", "", "type; empty clears it")
@@ -399,6 +410,8 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	var add, drop listFlag
 	fl.Var(&add, "l", "add a label (repeatable)")
 	fl.Var(&drop, "L", "remove a label (repeatable)")
+	var extra listFlag
+	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable); an empty value clears it")
 	pos := parseInterspersed(fl, args)
 	if len(pos) == 0 || len(pos) == 1 && fl.NFlag() == 0 {
 		return errUsage
@@ -412,6 +425,13 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	next := t
 	if title != "" {
 		next = next.with("Title", title)
+	}
+	userFields, err := d.userFields(extra)
+	if err != nil {
+		return err
+	}
+	for _, f := range userFields {
+		next = next.with(f.name, f.value)
 	}
 	var errs []error
 	fl.Visit(func(f *flag.Flag) {
@@ -440,7 +460,7 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return d.change(id, next)
+	return d.explainWrite(d.change(id, next), userFields)
 }
 
 // cmdNote appends rather than edits, so a later session finds the history,

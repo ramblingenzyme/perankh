@@ -139,3 +139,21 @@ func (r record) blockedBy() []string { return r.all("BlockedBy") }
 func (r record) related() []string { return r.all("Related") }
 
 func (r record) notes() []string { return r.all("Note") }
+
+// ownFields maps each field rt gives meaning to onto the way to change it,
+// for errors that turn away a generic -f.
+var ownFields = map[string]string{
+	"Id":          "IDs never change",
+	"Title":       "pass the title as an argument",
+	"Status":      "use rt mv",
+	"Type":        "use -t",
+	"Priority":    "use -P",
+	"Description": "use -d",
+	"Label":       "use -l (and -L on set)",
+	"Parent":      "use rt link (or -p on add)",
+	"BlockedBy":   "use rt link (or -b on add)",
+	"Related":     "use rt link",
+	"Created":     "rt sets it",
+	"Closed":      "rt stamps it when the task closes; rt edit can backdate it",
+	"Note":        "use rt note",
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -10,11 +11,14 @@ import (
 )
 
 type schema struct {
-	statuses []string       // workflow order, as declared in the Status enum
-	closed   int            // index of the first closed status
-	types    []string       // nil when Type isn't an enum
-	priority []string       // most urgent first; nil when Priority isn't an enum
-	levels   map[string]int // type → %rt_level line, 0 at the top
+	statuses []string            // workflow order, as declared in the Status enum
+	closed   int                 // index of the first closed status
+	types    []string            // nil when Type isn't an enum
+	priority []string            // most urgent first; nil when Priority isn't an enum
+	levels   map[string]int      // type → %rt_level line, 0 at the top
+	fields   []string            // every field the descriptor names, in order
+	enums    map[string][]string // every enum field's values
+	defs     map[string]string   // field → its %type definition
 }
 
 // readTasks returns the Task descriptor and records in one recsel call.
@@ -55,6 +59,16 @@ func readSchema(desc record) (schema, error) {
 		return schema{}, fmt.Errorf("%%rt_closed: %q is the default for new tasks, so it must be open", closed)
 	}
 
+	s.fields = declaredFields(desc)
+	s.enums = map[string][]string{}
+	s.defs = map[string]string{}
+	for _, name := range s.fields {
+		s.defs[name] = typeOf(desc, name)
+		if values, ok := enumDef(s.defs[name]); ok {
+			s.enums[name] = values
+		}
+	}
+
 	s.levels = map[string]int{}
 	for i, line := range desc.all("%rt_level") {
 		for _, typ := range strings.Fields(line) {
@@ -72,18 +86,57 @@ func readSchema(desc record) (schema, error) {
 
 // enumValues returns nil if the field has no %type.
 func enumValues(desc record, name string) ([]string, error) {
+	def := typeOf(desc, name)
+	if def == "" {
+		return nil, nil
+	}
+	values, ok := enumDef(def)
+	if !ok {
+		return nil, fmt.Errorf("%s must be an enum", name)
+	}
+	return values, nil
+}
+
+// typeOf returns the definition in name's %type line, "" if it has none.
+func typeOf(desc record, name string) string {
 	for _, t := range desc.all("%type") {
 		names, def, _ := strings.Cut(t, " ")
-		if !slices.Contains(strings.Split(names, ","), name) {
+		if slices.Contains(strings.Split(names, ","), name) {
+			return strings.TrimSpace(def)
+		}
+	}
+	return ""
+}
+
+func enumDef(def string) (values []string, ok bool) {
+	kind, list, _ := strings.Cut(def, " ")
+	if kind != "enum" {
+		return nil, false
+	}
+	return strings.Fields(enumComment.ReplaceAllString(list, " ")), true
+}
+
+// declaredFields lists the fields named in the descriptor's field lists, so
+// a field only %prohibit names isn't one.
+func declaredFields(desc record) []string {
+	var names []string
+	for _, f := range desc {
+		var list string
+		switch f.name {
+		case "%type":
+			list, _, _ = strings.Cut(f.value, " ")
+		case "%key", "%mandatory", "%allowed", "%unique", "%auto":
+			list = f.value
+		default:
 			continue
 		}
-		kind, values, _ := strings.Cut(strings.TrimSpace(def), " ")
-		if kind != "enum" {
-			return nil, fmt.Errorf("%s must be an enum", name)
+		for _, n := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+			if !slices.Contains(names, n) {
+				names = append(names, n)
+			}
 		}
-		return strings.Fields(enumComment.ReplaceAllString(values, " ")), nil
 	}
-	return nil, nil
+	return names
 }
 
 // enumComment matches recutils' parenthesised comments between enum values.
@@ -115,16 +168,18 @@ func (s schema) checkPriority(p string) error {
 // already had pass: a Priority from before the schema typed it still
 // round-trips.
 func (s schema) checkValues(prev, next record) error {
-	added := func(get func(record) string) string {
-		if v := get(next); v != get(prev) {
-			return v
+	var errs []error
+	for i, f := range next {
+		if slices.Contains(next[:i], f) || slices.Contains(prev.all(f.name), f.value) {
+			continue
 		}
-		return ""
+		if f.name == "Priority" {
+			errs = append(errs, s.checkPriority(f.value))
+		} else {
+			errs = append(errs, oneOf(strings.ToLower(f.name), f.value, s.enums[f.name]))
+		}
 	}
-	return errors.Join(
-		oneOf("status", added(record.status), s.statuses),
-		oneOf("type", added(record.typ), s.types),
-		s.checkPriority(added(record.priority)))
+	return errors.Join(errs...)
 }
 
 // stampClosed keeps Closed in step with Status: stamped when a task closes,
@@ -139,4 +194,47 @@ func (s schema) stampClosed(prev, next record, now time.Time) record {
 		return next.plus("Closed", now.Format(dateFormat))
 	}
 	return next
+}
+
+// userFields parses -f Name=value flags. Only fields the schema declares
+// and rt gives no meaning to pass, so a typo can't start a new field.
+func (s schema) userFields(args []string) ([]field, error) {
+	var fields []field
+	var errs []error
+	for _, a := range args {
+		name, value, ok := strings.Cut(a, "=")
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("-f %q: want Name=value", a))
+		case ownFields[name] != "":
+			errs = append(errs, fmt.Errorf("-f %s: rt's own field; %s", name, ownFields[name]))
+		case !slices.Contains(s.fields, name):
+			errs = append(errs, fmt.Errorf("-f %s: not in the schema (fields -f can set: %s); declare it in tasks.rec first, e.g. %%type: %s line",
+				name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), name))
+		case slices.ContainsFunc(fields, func(f field) bool { return f.name == name }):
+			errs = append(errs, fmt.Errorf("-f %s given twice", name))
+		default:
+			fields = append(fields, field{name, value})
+		}
+	}
+	return fields, errors.Join(errs...)
+}
+
+// userFieldNames are the declared fields rt only round-trips.
+func (s schema) userFieldNames() []string {
+	return slices.DeleteFunc(slices.Clone(s.fields), func(n string) bool { return ownFields[n] != "" })
+}
+
+// explainWrite adds the declared types of the -f fields to a failed write's
+// error, because recutils' errors, like "invalid integer", don't name the
+// field.
+func (s schema) explainWrite(err error, fields []field) error {
+	if err == nil || len(fields) == 0 {
+		return err
+	}
+	var types []string
+	for _, f := range fields {
+		types = append(types, fmt.Sprintf("%s is %s", f.name, cmp.Or(s.defs[f.name], "untyped")))
+	}
+	return fmt.Errorf("%w\n(%s)", err, strings.Join(types, "; "))
 }

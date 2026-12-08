@@ -1058,6 +1058,59 @@ func TestSetAndRec(t *testing.T) {
 	}
 }
 
+// TestUserFields covers fields a project adds to the schema: rt sets them
+// with -f and leaves their checks to recutils, except naming enum values.
+func TestUserFields(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	path := filepath.Join(dir, dbFile)
+	data, err := os.ReadFile(path)
+	must(t, err)
+	extended := strings.Replace(string(data), "%auto: Created\n",
+		"%auto: Created\n%type: Estimate int\n%type: Area enum frontend backend\n%type: Owner line\n", 1)
+	if extended == string(data) {
+		t.Fatal("template's %auto line changed; update this test")
+	}
+	must(t, os.WriteFile(path, []byte(extended), 0o644))
+
+	x := addTask(t, dir, "-f", "Area=backend", "-f", "Estimate=3", "-f", "Owner=", "x")
+	rec := mustRT(t, dir, "show", x, "-rec")
+	for _, want := range []string{"Area: backend\n", "Estimate: 3\n"} {
+		if !strings.Contains(rec, want) {
+			t.Errorf("show -rec missing %q:\n%s", want, rec)
+		}
+	}
+	if strings.Contains(rec, "Owner") {
+		t.Errorf("add wrote an empty -f field:\n%s", rec)
+	}
+
+	mustRT(t, dir, "set", x, "-f", "Estimate=", "-f", "Owner=sam")
+	rec = mustRT(t, dir, "show", x, "-rec")
+	if strings.Contains(rec, "Estimate") || !strings.Contains(rec, "Owner: sam\n") {
+		t.Errorf("set -f didn't clear Estimate and set Owner:\n%s", rec)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-f", "Area=fronted"}, `unknown area "fronted" (one of: frontend backend)`},
+		{[]string{"-f", "Estimate=lots"}, "Estimate is int"},
+		{[]string{"-f", "Estmate=3"}, "fields -f can set: Estimate Area Owner"},
+		{[]string{"-f", "Status=Done"}, "use rt mv"},
+		{[]string{"-f", "Owner"}, "want Name=value"},
+		{[]string{"-f", "Owner=a", "-f", "Owner=b"}, "given twice"},
+	} {
+		out, err := rt(t, dir, append([]string{"set", x}, c.args...)...)
+		if err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("set %v: err=%v, want %q in:\n%s", c.args, err, c.want, out)
+		}
+	}
+	if after := mustRT(t, dir, "show", x, "-rec"); after != rec {
+		t.Errorf("a refused set changed the task:\n%s", after)
+	}
+}
+
 func TestNotes(t *testing.T) {
 	dir := t.TempDir()
 	mustRT(t, dir, "init")
