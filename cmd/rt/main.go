@@ -36,17 +36,22 @@ const (
 	// acts on a stale read. edit and rm can't hold it while waiting on the
 	// user, so they lock only to write and recheck what they read.
 	writeDB
-	// noDB commands get a nil db: init creates it, and fix has to work on one
-	// that fails validation, so it takes the lock itself.
+	// noDB commands get a nil db: init creates it, onboard runs before it
+	// exists, and fix has to work on one that fails validation, so it takes
+	// the lock itself.
 	noDB
 )
 
 var commands = []command{
 	{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
-	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-d description] title", "add a task, print its ID", writeDB, cmdAdd},
+	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-b blocker]... [-d description] title", "add a task, print its ID", writeDB, cmdAdd},
 	{"ls", "[flags]", "list open tasks; rt ls -h for filters", readDB, cmdLs},
 	{"show", "[-rec] <id>", "a task and its relations, both directions", readDB, cmdShow},
 	{"next", "[-rec]", "open tasks with no open blockers or children", readDB, cmdNext},
+	{"onboard", "", "steps for an agent setting up rt in a repository", noDB, cmdOnboard},
+	{"prime", "", "where things stand: guidance, work in progress, the goals it serves", readDB, cmdPrime},
+	{"tree", "[-a] [id]", "goals and what they need: children, then blockers", readDB, cmdTree},
+	{"graph", "[-a]", "the task graph as graphviz DOT, e.g. rt graph | dot -Tsvg", readDB, cmdGraph},
 	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", readDB, cmdBoard},
 	{"mv", "<id> <status>", "change a task's status", writeDB, cmdMv},
 	{"set", "<id> [-t type] [-P priority] [-d description] [-l label]... [-L label]... [title]", "change fields without an editor; -L removes a label", writeDB, cmdSet},
@@ -138,6 +143,8 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	var labels listFlag
 	fl.Var(&labels, "l", "label (repeatable)")
 	parent := fl.String("p", "", "parent task")
+	var blockers listFlag
+	fl.Var(&blockers, "b", "task this one is blocked by (repeatable)")
 	desc := fl.String("d", "", "description")
 	title := strings.Join(parseInterspersed(fl, args), " ")
 	if title == "" {
@@ -146,8 +153,8 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	if err := errors.Join(oneOf("type", *typ, d.types), d.checkPriority(*prio)); err != nil {
 		return err
 	}
-	if *parent != "" {
-		if _, err := d.task(*parent); err != nil {
+	for _, ref := range append(slices.Clone(blockers), *parent) {
+		if _, err := d.task(ref); ref != "" && err != nil {
 			return err
 		}
 	}
@@ -168,6 +175,11 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	}
 	for _, l := range labels {
 		r = append(r, field{"Label", l})
+	}
+	for _, b := range blockers {
+		if !slices.Contains(r.blockedBy(), b) {
+			r = append(r, field{"BlockedBy", b})
+		}
 	}
 	// A transaction, not a bare insert, so a parent on the wrong level is
 	// refused like it is in link.
@@ -306,8 +318,6 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 	return nil
 }
 
-// cmdNext lists tasks that can be worked on now. A task with open children
-// is a container, not work, so it waits for its children.
 func cmdNext(d *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("next", flag.ExitOnError)
 	raw := fl.Bool("rec", false, "print raw recutils records")
@@ -315,6 +325,17 @@ func cmdNext(d *db, args []string, out io.Writer) error {
 	if fl.NArg() > 0 {
 		return errUsage
 	}
+	ready := d.ready()
+	if *raw {
+		printRecords(out, ready)
+		return nil
+	}
+	return printTasks(out, ready)
+}
+
+// ready lists tasks that can be worked on now. A task with open children
+// is a container, not work, so it waits for its children.
+func (d *db) ready() []record {
 	ready := slices.DeleteFunc(slices.Clone(d.tasks), func(t record) bool {
 		return d.isClosed(t.status()) ||
 			len(d.openBlockers(t)) > 0 ||
@@ -325,11 +346,7 @@ func cmdNext(d *db, args []string, out io.Writer) error {
 	slices.SortStableFunc(ready, func(a, b record) int {
 		return cmp.Or(d.rank(b.status())-d.rank(a.status()), d.urgency(a)-d.urgency(b))
 	})
-	if *raw {
-		printRecords(out, ready)
-		return nil
-	}
-	return printTasks(out, ready)
+	return ready
 }
 
 func cmdLink(d *db, args []string, _ io.Writer) error {

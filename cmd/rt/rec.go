@@ -141,12 +141,13 @@ func (d *db) isOpen(id string) bool {
 }
 
 // openBlockers returns the open tasks blocking t or any of its ancestors: work
-// under a blocked epic can't start either.
+// under a blocked epic can't start either. An ancestor waiting on t itself,
+// or on something under t, doesn't block t: that wait is what t is for.
 func (d *db) openBlockers(t record) []string {
 	var ids []string
 	for _, a := range d.lineage(t.id()) {
 		for _, b := range d.byID[a].blockedBy() {
-			if d.isOpen(b) && !slices.Contains(ids, b) {
+			if d.isOpen(b) && !slices.Contains(ids, b) && !slices.Contains(d.lineage(b), t.id()) {
 				ids = append(ids, b)
 			}
 		}

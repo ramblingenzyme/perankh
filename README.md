@@ -17,19 +17,24 @@ go install ./cmd/rt
 
 ```sh
 rt init                        # create tasks.rec here
+rt onboard                     # setup steps for an agent; see Agents
 rt add -t Bug -l ui fix login  # prints the new ID, e.g. k7m2; flags go
                                # anywhere, also -P priority, -p parent,
-                               # -d description
+                               # -b blocker, -d description
 rt ls                          # open tasks; -a all, -s status, -t type,
                                # -P priority, -l label, -p parent,
                                # -rec raw records
 rt show k7m2                   # a task and its relations; -rec raw record
 rt next                        # open, unblocked, no open children; -rec
+rt prime                       # where things stand, for a session's start
 rt board                       # kanban; closed statuses share a column
+rt tree                        # goals and what they need, start work last
+rt graph | dot -Tsvg > g.svg   # whole graph as DOT; -a includes closed
 rt mv k7m2 InProgress
 rt set k7m2 -l api new title   # no editor; also -t, -d, -L drops a label
 rt note k7m2 stuck on CORS     # append a dated note; show lists them
-rt edit k7m2                   # in $VISUAL or $EDITOR
+rt edit k7m2                   # in $VISUAL or $EDITOR; needs a terminal
+                               # unless RT_EDIT_NO_TTY=1
 rt link k7m2 blocked-by x9pa   # or parent, related; unlink undoes
 rt rm k7m2                     # children stay; -r deletes them too
 rt archive -before 2026-06-01  # move closed tasks to tasks-archive.rec
@@ -41,6 +46,22 @@ the repository root, and checks the whole file before every command. Writes
 take a lock, so scripts can run `rt` in parallel. An invalid edit reopens the
 editor with the error; empty the file to cancel.
 
+## Agents
+
+rt structures the work; you direct it. Agents keep the structure in step
+with what you ask for and use it as context; they don't work through the
+backlog on their own.
+
+To set a repository up, have the agent run `rt onboard`: it prints the
+steps, including the session-start hook, for the agent to carry out where
+you can see them, and ends with building the first goals together. `rt init`
+never touches your agent files.
+
+`rt prime` prints where things stand: how to keep the structure in step,
+the tasks in progress with their notes, and the goals that work belongs to.
+The hook feeds it to the agent at every session start; it reads just as
+well when you run it yourself.
+
 ## Schema
 
 The descriptor at the top of `tasks.rec` is the schema. Edit it:
@@ -51,7 +72,8 @@ The descriptor at the top of `tasks.rec` is the schema. Edit it:
 - `%type: Type enum ...`: your types.
 - `%type: Priority enum ...`: most urgent first. `next`, `ls` and `board`
   sort by it within a status; unset sorts last. Files from before rt had
-  priorities lack the line: add it to use `-P`.
+  priorities lack the line: add it to use `-P`. To require one on every
+  task, add `Priority` to `%mandatory`, after giving existing tasks one.
 - `%rt_level`: one line per level, top first. A parent must sit on a higher
   level than its child. Unlisted types nest anywhere.
 - Any `%constraint` you add is enforced on every write.

@@ -9,13 +9,23 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
 )
 
+// noTTYEnv lets edit run without a terminal, for an editor that is a script.
+const noTTYEnv = "RT_EDIT_NO_TTY"
+
 // cmdEdit reopens the editor with the error on top until the record is
-// valid or emptied, so a typo never costs the rest of the edit.
+// valid or emptied, so a typo never costs the rest of the edit. Without a
+// terminal it refuses: an interactive editor there hangs its caller, which
+// is how an agent would meet it.
 func cmdEdit(d *db, args []string, _ io.Writer) error {
 	if len(args) != 1 {
 		return errUsage
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv(noTTYEnv) == "" {
+		return fmt.Errorf("edit needs a terminal; use rt set or rt note, or set %s=1 for a scripted editor", noTTYEnv)
 	}
 	id := args[0]
 	orig, err := d.task(id)

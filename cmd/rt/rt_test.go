@@ -80,7 +80,7 @@ func rtWithEditor(t *testing.T, dir, script string, args ...string) (string, err
 	}
 	c := exec.Command(rtBin, args...)
 	c.Dir = dir
-	c.Env = append(os.Environ(), "VISUAL=", "EDITOR="+editor)
+	c.Env = append(os.Environ(), "VISUAL=", "EDITOR="+editor, noTTYEnv+"=1")
 	out, err := c.CombinedOutput()
 	return string(out), err
 }
@@ -316,6 +316,12 @@ func TestShowAndNext(t *testing.T) {
 	epicBlocker := addTask(t, dir, "epic blocker")
 	mustRT(t, dir, "link", epic, "blocked-by", epicBlocker)
 	wantNext(waiting, epicBlocker)
+
+	// But a parent waiting on its own child doesn't block that child.
+	mustRT(t, dir, "unlink", epic, "blocked-by", epicBlocker)
+	part := addTask(t, dir, "-t", "Subtask", "-p", story, "part")
+	mustRT(t, dir, "link", story, "blocked-by", part)
+	wantNext(waiting, epicBlocker, part)
 }
 
 func TestMvEditRm(t *testing.T) {
@@ -1081,5 +1087,158 @@ func TestArchive(t *testing.T) {
 	}
 	if got := recsel("-t", "Task", "-c"); got != "4\n" {
 		t.Errorf("archive holds %q tasks, want 4", got)
+	}
+}
+
+// Without a terminal an interactive editor would hang the caller.
+func TestEditRefusesWithoutTerminal(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	x := addTask(t, dir, "x")
+	c := exec.Command(rtBin, "edit", x)
+	c.Dir = dir
+	c.Env = append(os.Environ(), "VISUAL=", "EDITOR=false", noTTYEnv+"=")
+	out, err := c.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "rt set") {
+		t.Errorf("edit without a terminal: err=%v\n%s", err, out)
+	}
+}
+
+func TestPrime(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	started := addTask(t, dir, "started")
+	mustRT(t, dir, "mv", started, "InProgress")
+	mustRT(t, dir, "note", started, "tried X")
+	goal := addTask(t, dir, "-b", started, "goal")
+	unrelated := addTask(t, dir, "unrelated")
+
+	out := mustRT(t, dir, "prime")
+	guide, state, ok := strings.Cut(out, "# In progress")
+	if !ok {
+		t.Fatalf("prime layout:\n%s", out)
+	}
+	// Every command needed to keep the structure in step, the two not to run
+	// unasked, and the rule against working through the backlog unasked.
+	for _, w := range []string{"rt mv <id> InProgress", "rt mv <id> Done|WontDo", "rt add", "-b blocker", "rt tree",
+		"rt link <id> blocked-by", "rt note", "rt set", "rt rm", "rt archive", "-rec", "Don't pick up tasks on your own"} {
+		if !strings.Contains(guide, w) {
+			t.Errorf("prime's guidance doesn't mention %q", w)
+		}
+	}
+	inProgress, fits, ok := strings.Cut(state, "# Where current work fits")
+	if !ok {
+		t.Fatalf("prime has no goals section:\n%s", out)
+	}
+	if !strings.Contains(inProgress, "Id: "+started) || !strings.Contains(inProgress, "tried X") {
+		t.Errorf("in-progress section misses %s or its note:\n%s", started, inProgress)
+	}
+	// The goal the started work serves, not the rest of the backlog, and no
+	// ready markers nudging toward a queue.
+	if !strings.Contains(fits, "goal  "+goal) || !strings.Contains(fits, "needs  started  "+started) ||
+		strings.Contains(fits, unrelated) || strings.Contains(fits, "ready") {
+		t.Errorf("goals section:\n%s", fits)
+	}
+}
+
+func TestOnboard(t *testing.T) {
+	dir := t.TempDir()
+	if out := mustRT(t, dir, "onboard"); !strings.Contains(out, "rt init") || !strings.Contains(out, `"command": "rt prime"`) || !strings.Contains(out, "tasks-archive.rec") || !strings.Contains(out, "Ask the user what they're working towards") {
+		t.Errorf("onboard before init:\n%s", out)
+	}
+	mustRT(t, dir, "init")
+	if out := mustRT(t, dir, "onboard"); !strings.Contains(out, "Skip: the task database already exists") {
+		t.Errorf("onboard after init:\n%s", out)
+	}
+}
+
+func TestTreeAndGraph(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	epic := addTask(t, dir, "-t", "Epic", "launch")
+	story := addTask(t, dir, "-t", "Story", "-p", epic, "signup")
+	sub := addTask(t, dir, "-t", "Subtask", "-p", story, "form")
+	blocked := addTask(t, dir, "-t", "Story", "-p", epic, `billing "v2"`)
+	bug := addTask(t, dir, "-t", "Bug", "api down")
+	done := addTask(t, dir, "-t", "Story", "-p", epic, "shipped")
+	mustRT(t, dir, "mv", done, "Done")
+	mustRT(t, dir, "link", blocked, "blocked-by", bug)
+
+	lone := addTask(t, dir, "lone")
+	// Goals at the top, what they need below, startable work deepest.
+	want := fmt.Sprintf(`launch  %s · ToDo · Epic
+├─ signup  %s · ToDo · Story
+│  └─ form  %s · ToDo · Subtask  ← ready
+└─ billing "v2"  %s · ToDo · Story
+   └─ needs  api down  %s · ToDo · Bug  ← ready
+
+No dependencies:
+  lone  %s · ToDo
+`, epic, story, sub, blocked, bug, lone)
+	if got := mustRT(t, dir, "tree"); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
+	}
+	if got := mustRT(t, dir, "tree", "-a", epic); !strings.Contains(got, "└─ shipped  "+done+" · Done") {
+		t.Errorf("tree -a %s misses the closed child:\n%s", epic, got)
+	}
+
+	dot := mustRT(t, dir, "graph")
+	cluster := dot[strings.Index(dot, `subgraph "cluster_`+epic+`"`):]
+	if !strings.Contains(cluster[:strings.Index(cluster, "\n  }")], `"`+sub+`" [label=`) {
+		t.Errorf("%s isn't drawn inside its epic's box:\n%s", sub, dot)
+	}
+	for _, w := range []string{
+		fmt.Sprintf(`"%s" -> "%s";`, bug, blocked),
+		`billing &quot;v2&quot;`,
+	} {
+		if !strings.Contains(dot, w) {
+			t.Errorf("graph missing %s:\n%s", w, dot)
+		}
+	}
+	if strings.Contains(dot, done) {
+		t.Errorf("graph without -a shows closed %s:\n%s", done, dot)
+	}
+	if _, err := exec.LookPath("dot"); err == nil {
+		c := exec.Command("dot", "-Tsvg")
+		c.Stdin = strings.NewReader(dot)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Errorf("dot rejects the graph: %v\n%s", err, out)
+		}
+	}
+}
+
+// Blockers set at creation, so next never offers work that can't start.
+func TestAddBlockers(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	a, b := addTask(t, dir, "a"), addTask(t, dir, "b")
+	x := addTask(t, dir, "-b", b, "-b", a, "-b", b, "x")
+	if got := mustRT(t, dir, "show", x, "-rec"); !strings.Contains(got, "BlockedBy: "+b+"\nBlockedBy: "+a+"\n") || strings.Count(got, "BlockedBy") != 2 {
+		t.Errorf("want blockers %s, %s once each, in order:\n%s", b, a, got)
+	}
+	if slices.Contains(listIDs(t, dir, "next"), x) {
+		t.Errorf("next offers %s, which is blocked", x)
+	}
+	if out, err := rt(t, dir, "add", "-b", "zzzz", "y"); err == nil || !strings.Contains(out, `no task "zzzz"`) {
+		t.Errorf("add with a missing blocker: err=%v\n%s", err, out)
+	}
+}
+
+// A prerequisite shared by two branches prints in full once.
+func TestTreeSharedPrerequisite(t *testing.T) {
+	dir := t.TempDir()
+	mustRT(t, dir, "init")
+	base := addTask(t, dir, "base")
+	a := addTask(t, dir, "-b", base, "a")
+	b := addTask(t, dir, "-b", base, "b")
+	goal := addTask(t, dir, "-b", a, "-b", b, "goal")
+	want := fmt.Sprintf(`goal  %s · ToDo
+├─ needs  a  %s · ToDo
+│  └─ needs  base  %s · ToDo  ← ready
+└─ needs  b  %s · ToDo
+   └─ needs  %s (above)
+`, goal, a, base, b, base)
+	if got := mustRT(t, dir, "tree"); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
 	}
 }
