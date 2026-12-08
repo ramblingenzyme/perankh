@@ -1,7 +1,9 @@
-# 2. Random four-character task IDs
+---
+status: accepted
+date: 2026-12-05
+---
 
-- **Status:** accepted
-- **Date:** 2026-12-05
+# 2. Random four-character task IDs
 
 ## Context
 

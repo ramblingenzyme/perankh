@@ -1,8 +1,11 @@
+---
+status: accepted
+date: 2026-12-08
+---
+
 # 7. Every new ID avoids archived ones
 
-- **Status:** accepted
-- **Date:** 2026-12-08
-- **Amends:** [ADR 6](0006-archive-closed-tasks-to-a-second-file.md)
+Amends [ADR-0006](0006-archive-closed-tasks-to-a-second-file.md).
 
 ## Context
 

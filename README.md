@@ -11,6 +11,7 @@ only: locking uses `flock`, and `$EDITOR` runs through `sh`.
 
 ```sh
 go install ./cmd/rt
+go install ./cmd/ra   # optional: decision records, see Decisions
 ```
 
 ## Usage
@@ -118,6 +119,41 @@ line. Only a field both sides changed differently stays conflicted, between
 tasks, and clears `Closed` on tasks a merge reopened. A duplicate something links to is ambiguous: rename one copy
 by hand. Cycles and level breaks are reported, not fixed.
 
+## Decisions
+
+`ra`, built from this repository too, keeps architecture decision records:
+[MADR](https://adr.github.io/madr/) markdown files in `docs/adr`, one per
+decision that is expensive to reverse. It needs nothing but the files, so it
+works in repositories that don't use rt.
+
+```sh
+ra new Use Postgres            # docs/adr/0001-use-postgres.md, proposed
+ra supersede 1 Use SQLite      # new proposed ADR; 0001's status becomes
+                               # superseded by [ADR-0002](0002-use-sqlite.md)
+ra amend 2 Cache the database  # new proposed ADR; 0002 stays in force and
+                               # its status lists amendments: amended by
+                               # [ADR-0003](0003-cache-the-database.md)
+ra renumber 0002-use-sqlite    # after a merge left two 0002s
+ra check                       # statuses, supersede links, shared numbers
+ra prime                       # agent guidance and the decisions in force
+ra onboard                     # setup steps for an agent
+```
+
+The status lives in YAML frontmatter, as MADR writes it: `proposed`,
+`accepted`, `rejected`, `deprecated`, `superseded by [ADR-NNNN](file.md)`, or
+`amended by` one or more such links, comma-separated. MADR leaves room for
+statuses of your own; `amended by` is ra's, for a decision that still holds
+with changes.
+A person accepts an ADR by editing that line; ra never does. Supersede links
+name the file, not just the number, so when two branches both add 0002,
+`ra renumber` rewrites every link to the one you move. Prose like "see ADR 2"
+can't be told apart, so renumber lists those lines for you instead.
+
+`ra prime` lists accepted and proposed ADRs by title, with no per-file scope:
+the agent judges which bear on its work, and a title can't go stale the way a
+list of paths does.
+
 ## Design decisions
 
-See [`docs/adr/`](docs/adr/).
+How the code is laid out: [`docs/architecture.html`](docs/architecture.html).
+Why it's that way: [`docs/adr/`](docs/adr/).

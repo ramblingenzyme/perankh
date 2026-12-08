@@ -1,7 +1,9 @@
-# 3. Statuses are an ordered enum with one closed cut point
+---
+status: accepted
+date: 2026-12-05
+---
 
-- **Status:** accepted
-- **Date:** 2026-12-05
+# 3. Statuses are an ordered enum with one closed cut point
 
 ## Context
 

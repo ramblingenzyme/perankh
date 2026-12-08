@@ -1,7 +1,9 @@
-# 4. Three fixed relations, with optional levels by type
+---
+status: accepted
+date: 2026-12-05
+---
 
-- **Status:** accepted
-- **Date:** 2026-12-05
+# 4. Three fixed relations, with optional levels by type
 
 ## Context
 

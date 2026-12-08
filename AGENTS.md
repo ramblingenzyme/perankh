@@ -1,6 +1,7 @@
 # AGENTS.md
 
-rt is a task tracker over a GNU recutils file. Read
+rt is a task tracker over a GNU recutils file; `cmd/ra` is a separate,
+smaller tool for MADR decision records that shares no code with it. Read
 [`docs/architecture.html`](docs/architecture.html) for how the code is laid
 out, and [`docs/adr/`](docs/adr/) for why.
 
@@ -10,8 +11,9 @@ out, and [`docs/adr/`](docs/adr/) for why.
   Unix-like systems only.
 - Test: `go test -count=1 ./...`. `-count=1` because the tests shell out to
   recutils and git, which Go's test cache doesn't track.
-- Build: `go build -o /tmp/rt ./cmd/rt`. A bare `go build ./...` writes an
-  `rt` binary into the repository root; don't leave it there.
+- Build: `go build -o /tmp/rt ./cmd/rt` and `go build -o /tmp/ra ./cmd/ra`.
+  A bare `go build ./...` writes binaries into the repository root; don't
+  leave them there.
 - Lint: `golangci-lint run` (v2; config in `.golangci.yml`). It runs
   `go vet` and checks `gofmt`, so it replaces running those by hand.
 
@@ -39,6 +41,9 @@ real git repository with `gitRepo`.
   without one, and `rm -r` cancels when stdin gives no answer.
 - Accepted ADRs are immutable. A changed decision gets a new ADR, and the
   old one's status line points at it.
+- ra changes an existing ADR only through `writeFile`, which renames into
+  place, and only its status line or links to a renumbered file. The prose
+  is the user's.
 
 ## Text that explains rt
 
@@ -67,6 +72,10 @@ touches:
 - **`README.md`** (the usage block and any section the change affects) and
   **`docs/architecture.html`** (the file map, command table and flows).
 
+The same holds for ra: its `commands` table, error messages, `ra prime`'s
+guidance and `ra onboard`'s steps, all in `cmd/ra`.
+
 Check what an agent would see: run `/tmp/rt`, `/tmp/rt <command> -h` and
 `/tmp/rt prime` in a scratch project and read the output cold. Where it
 matters, assert the text in the end-to-end tests, as `TestPrime` does.
+For ra, the same with `/tmp/ra`.

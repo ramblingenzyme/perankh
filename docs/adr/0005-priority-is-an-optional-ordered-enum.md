@@ -1,7 +1,9 @@
-# 5. Priority is an optional ordered enum
+---
+status: accepted
+date: 2026-12-07
+---
 
-- **Status:** accepted
-- **Date:** 2026-12-07
+# 5. Priority is an optional ordered enum
 
 ## Context
 

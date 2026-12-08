@@ -1,7 +1,9 @@
-# 8. Fields a project adds are set with -f
+---
+status: accepted
+date: 2026-12-08
+---
 
-- **Status:** accepted
-- **Date:** 2026-12-08
+# 8. Fields a project adds are set with -f
 
 ## Context
 
