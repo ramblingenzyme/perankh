@@ -89,7 +89,7 @@ func (d *db) checkArchivable(named []string) ([]string, error) {
 			continue
 		}
 		if !d.isClosed(t.status()) {
-			errs = append(errs, fmt.Errorf("%s is %s, not closed; close it first: rt mv %s %s",
+			errs = append(errs, fmt.Errorf("%s is %s, not closed; close it first: ptah mv %s %s",
 				id, t.status(), id, strings.Join(d.statuses[d.closed:], "|")))
 		}
 		var staying []string
@@ -99,7 +99,7 @@ func (d *db) checkArchivable(named []string) ([]string, error) {
 			}
 		}
 		if len(staying) > 0 {
-			errs = append(errs, fmt.Errorf("%s has children you didn't name: %s; name them too: rt archive %s",
+			errs = append(errs, fmt.Errorf("%s has children you didn't name: %s; name them too: ptah archive %s",
 				id, strings.Join(staying, " "), strings.Join(slices.Concat(ids, staying), " ")))
 		}
 	}
@@ -129,7 +129,7 @@ func appendArchive(path string, desc record, tasks []record) error {
 	data, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		data = []byte("# Closed tasks moved out of tasks.rec by rt archive. Query it with recsel.\n\n" + desc.String())
+		data = []byte("# Closed tasks moved out of tasks.rec by ptah archive. Query it with recsel.\n\n" + desc.String())
 	case err != nil:
 		return err
 	default:

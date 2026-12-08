@@ -37,7 +37,7 @@ func (s schema) violations(tasks []record) []string {
 	return vs
 }
 
-// canParent leaves types without a %rt_level, and untyped tasks, free to
+// canParent leaves types without a %ptah_level, and untyped tasks, free to
 // nest anywhere.
 func (s schema) canParent(parentType, childType string) bool {
 	p, pok := s.levels[parentType]

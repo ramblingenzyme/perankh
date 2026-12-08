@@ -94,12 +94,12 @@ func parseRecords(s string) []record {
 // dateFormat matches what recutils' %auto writes for Created.
 const dateFormat = time.RFC1123Z
 
-// closedFormats: rt writes dateFormat, but recfix accepts any date getdate
+// closedFormats: ptah writes dateFormat, but recfix accepts any date getdate
 // parses, so hand-written dates come in other shapes. These are the common
 // ones; anything else sorts as undated.
 var closedFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
 
-// closedAt is zero for undated closes, from before rt stamped Closed.
+// closedAt is zero for undated closes, from before ptah stamped Closed.
 func closedAt(t record) time.Time {
 	for _, f := range closedFormats {
 		if at, err := time.Parse(f, t.closed()); err == nil {
@@ -112,7 +112,7 @@ func closedAt(t record) time.Time {
 // noteDateFormat leads each note: sortable, and short enough to read inline.
 const noteDateFormat = "2006-01-02 15:04"
 
-// Accessors for the fields rt gives meaning to. Any other field belongs to
+// Accessors for the fields ptah gives meaning to. Any other field belongs to
 // the user and only round-trips.
 func (r record) id() string { return r.get("Id") }
 
@@ -140,20 +140,20 @@ func (r record) related() []string { return r.all("Related") }
 
 func (r record) notes() []string { return r.all("Note") }
 
-// ownFields maps each field rt gives meaning to onto the way to change it,
+// ownFields maps each field ptah gives meaning to onto the way to change it,
 // for errors that turn away a generic -f.
 var ownFields = map[string]string{
 	"Id":          "IDs never change",
 	"Title":       "pass the title as an argument",
-	"Status":      "use rt mv",
+	"Status":      "use ptah mv",
 	"Type":        "use -t",
 	"Priority":    "use -P",
 	"Description": "use -d",
 	"Label":       "use -l (and -L on set)",
-	"Parent":      "use rt link (or -p on add)",
-	"BlockedBy":   "use rt link (or -b on add)",
-	"Related":     "use rt link",
-	"Created":     "rt sets it",
-	"Closed":      "rt stamps it when the task closes; rt edit can backdate it",
-	"Note":        "use rt note",
+	"Parent":      "use ptah link (or -p on add)",
+	"BlockedBy":   "use ptah link (or -b on add)",
+	"Related":     "use ptah link",
+	"Created":     "ptah sets it",
+	"Closed":      "ptah stamps it when the task closes; ptah edit can backdate it",
+	"Note":        "use ptah note",
 }

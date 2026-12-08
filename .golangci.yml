@@ -4,7 +4,7 @@ version: "2"
 # purpose: whitespace and naming taste (wsl, nlreturn, varnamelen, lll),
 # rules against idioms this code uses deliberately (nonamedreturns,
 # noinlineerr, gochecknoglobals for its tables, goconst for recutils field
-# names), and err113/wrapcheck, since rt's errors are messages to a person
+# names), and err113/wrapcheck, since ptah's errors are messages to a person
 # rather than values callers match on.
 linters:
   enable:
@@ -31,7 +31,7 @@ linters:
     gosec:
       excludes:
         - G104 # errcheck covers it, with the exclusions above
-        - G204 # rt exists to run recutils and git with arguments it builds
+        - G204 # ptah exists to run recutils and git with arguments it builds
         - G301 # tasks.rec and its archive are committed files: 0644 is right
         - G302
         - G306
@@ -45,7 +45,7 @@ linters:
     presets:
       - std-error-handling
     rules:
-      # rt's errors are messages to a person, not strings for wrapping: they
+      # ptah's errors are messages to a person, not strings for wrapping: they
       # quote fields like "Id" and span lines.
       - linters: [staticcheck, revive]
         text: (ST1005|error-strings)

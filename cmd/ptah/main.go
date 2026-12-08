@@ -1,4 +1,4 @@
-// Command rt tracks tasks in a GNU recutils database that lives in, and is
+// Command ptah tracks tasks in a GNU recutils database that lives in, and is
 // versioned with, the project it tracks.
 package main
 
@@ -45,14 +45,16 @@ const (
 var commands = []command{
 	{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
 	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-b blocker]... [-d description] [-f field=value]... title", "add a task, print its ID", writeDB, cmdAdd},
-	{"ls", "[flags]", "list open tasks; rt ls -h for filters", readDB, cmdLs},
+	{"ls", "[flags]", "list open tasks; ptah ls -h for filters", readDB, cmdLs},
 	{"show", "[-rec] <id>", "a task and its relations, both directions", readDB, cmdShow},
 	{"next", "[-rec]", "open tasks with no open blockers or children", readDB, cmdNext},
-	{"onboard", "", "steps for an agent setting up rt in a repository", noDB, cmdOnboard},
+	{"onboard", "", "steps for an agent setting up ptah in a repository", noDB, cmdOnboard},
 	{"prime", "", "where things stand: guidance, work in progress, the goals it serves", readDB, cmdPrime},
 	{"tree", "[-a] [id]", "goals and what they need: children, then blockers", readDB, cmdTree},
-	{"graph", "[-a]", "the task graph as graphviz DOT, e.g. rt graph | dot -Tsvg", readDB, cmdGraph},
+	{"graph", "[-a]", "the task graph as graphviz DOT, e.g. ptah graph | dot -Tsvg", readDB, cmdGraph},
 	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", readDB, cmdBoard},
+	{"start", "<id>", "move a task to the first status after the opening one, e.g. InProgress", writeDB, cmdStart},
+	{"close", "<id> [note]", "move a task to the first closed status, e.g. Done, noting why if given; ptah mv for the other closed statuses", writeDB, cmdClose},
 	{"mv", "<id> <status>", "change a task's status", writeDB, cmdMv},
 	{"set", "<id> [-t type] [-P priority] [-d description] [-l label]... [-L label]... [-f field=value]... [title]", "change fields without an editor; -L removes a label, -f sets a field you added to the schema", writeDB, cmdSet},
 	{"note", "<id> text", "append a dated note to a task", writeDB, cmdNote},
@@ -69,7 +71,7 @@ var errUsage = errors.New("usage")
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "rt:", err)
+		fmt.Fprintln(os.Stderr, "ptah:", err)
 		os.Exit(1)
 	}
 }
@@ -102,14 +104,14 @@ func run(args []string, out io.Writer) error {
 	}
 	err := c.run(d, args[1:], out)
 	if errors.Is(err, errUsage) {
-		return fmt.Errorf("usage: rt %s %s", c.name, c.args)
+		return fmt.Errorf("usage: ptah %s %s", c.name, c.args)
 	}
 	return err
 }
 
 func usage() string {
 	var b strings.Builder
-	b.WriteString("usage: rt <command> [flags] [args]\n\n")
+	b.WriteString("usage: ptah <command> [flags] [args]\n\n")
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	for _, c := range commands {
 		fmt.Fprintf(w, "  %s %s\t%s\n", c.name, c.args, c.summary)
@@ -380,22 +382,49 @@ func cmdLink(d *db, args []string, _ io.Writer) error {
 	return d.change(from, source.plus(rel, to))
 }
 
-// cmdMv warns rather than refuses when starting blocked work: next is
-// advice, not a workflow gate. Closing a blocked task needs no warning.
 func cmdMv(d *db, args []string, _ io.Writer) error {
 	if len(args) != 2 {
 		return errUsage
 	}
-	id, status := args[0], args[1]
+	return d.move(args[0], args[1], "")
+}
+
+// cmdStart and cmdClose are mv to the status a workflow step means, so an
+// agent needn't learn this schema's status names to follow it.
+func cmdStart(d *db, args []string, _ io.Writer) error {
+	if len(args) != 1 {
+		return errUsage
+	}
+	if d.closed < 2 {
+		return fmt.Errorf("this schema has no status between %s and the closed ones, so there's nothing to start; ptah close <id> when it's done", d.statuses[0])
+	}
+	return d.move(args[0], d.statuses[1], "")
+}
+
+func cmdClose(d *db, args []string, _ io.Writer) error {
+	if len(args) == 0 {
+		return errUsage
+	}
+	return d.move(args[0], d.statuses[d.closed], strings.Join(args[1:], " "))
+}
+
+// move warns rather than refuses when starting blocked work: next is
+// advice, not a workflow gate. Closing a blocked task needs no warning. A
+// note lands in the same write as the status.
+func (d *db) move(id, status, note string) error {
 	t, err := d.task(id)
 	if err != nil {
 		return err
 	}
-	if err := d.change(id, t.with("Status", status)); err != nil {
+	next := t.with("Status", status)
+	if note != "" {
+		next = next.plus("Note", time.Now().Format(noteDateFormat)+" "+note)
+	}
+	if err := d.change(id, next); err != nil {
 		return err
 	}
 	if open := d.openBlockers(t); status != d.statuses[0] && !d.isClosed(status) && len(open) > 0 {
-		fmt.Fprintf(os.Stderr, "rt: warning: %s is still blocked by %s\n", id, strings.Join(open, ", "))
+		fmt.Fprintf(os.Stderr, "ptah: warning: %s is still blocked by %s\n", id, strings.Join(open, ", "))
 	}
 	return nil
 }

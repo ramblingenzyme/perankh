@@ -1,7 +1,8 @@
 # AGENTS.md
 
-rt is a task tracker over a GNU recutils file; `cmd/ra` is a separate,
-smaller tool for MADR decision records that shares no code with it. Read
+thoth holds two tools that share no code: ptah (`cmd/ptah`), a task tracker
+over a GNU recutils file, and ra (`cmd/ra`), for MADR decision records.
+ADRs from before ptah was renamed call it rt. Read
 [`docs/architecture.html`](docs/architecture.html) for how the code is laid
 out, and [`docs/adr/`](docs/adr/) for why.
 
@@ -11,7 +12,7 @@ out, and [`docs/adr/`](docs/adr/) for why.
   Unix-like systems only.
 - Test: `go test -count=1 ./...`. `-count=1` because the tests shell out to
   recutils and git, which Go's test cache doesn't track.
-- Build: `go build -o /tmp/rt ./cmd/rt` and `go build -o /tmp/ra ./cmd/ra`.
+- Build: `go build -o /tmp/ptah ./cmd/ptah` and `go build -o /tmp/ra ./cmd/ra`.
   A bare `go build ./...` writes binaries into the repository root; don't
   leave them there.
 - Lint: `golangci-lint run` (v2; config in `.golangci.yml`). It runs
@@ -22,7 +23,7 @@ out, and [`docs/adr/`](docs/adr/) for why.
 Tests are end to end: `TestMain` builds the binary, and each test drives it
 in a temporary project. Add new tests the same way, not as unit tests of
 internal functions. To simulate a hand edit or a git merge, change
-`tasks.rec` behind rt's back with the `recset` helper. Merge tests build a
+`tasks.rec` behind ptah's back with the `recset` helper. Merge tests build a
 real git repository with `gitRepo`.
 
 ## Rules that aren't obvious from the code
@@ -45,29 +46,29 @@ real git repository with `gitRepo`.
   place, and only its status line or links to a renumbered file. The prose
   is the user's.
 
-## Text that explains rt
+## Text that explains ptah
 
-Agents learn rt from its own output, not from this repository, so that output
+Agents learn ptah from its own output, not from this repository, so that output
 is part of every change, not a follow-up. When you add or change a command,
 flag, field or workflow, update in the same change whichever of these it
 touches:
 
 - **The `commands` table** in `main.go`: its argument line and summary are
-  what `rt` with no arguments prints, and the usage line a misused command
+  what `ptah` with no arguments prints, and the usage line a misused command
   shows.
-- **Flag descriptions** (`fl.String("t", "", "...")`): what `rt <command>
+- **Flag descriptions** (`fl.String("t", "", "...")`): what `ptah <command>
   -h` prints. Say what an empty value does where it means something, like
   clearing a field.
 - **Error messages**: when a value is refused, list the accepted ones and,
   if there's a better command for the job, name it (like `edit` pointing
   at `set` and `note`). An agent should be able to fix its call from the
   error alone.
-- **`rt prime`'s workflow** (`workflow` in `agent.go`): the only place the
+- **`ptah prime`'s workflow** (`workflow` in `agent.go`): the only place the
   agent workflow is written down. Change it when a change affects how work
   should be done, not just what's possible: a new step, a better command
   for a step, a rule agents keep breaking. Keep it to one line per rule,
   and take status names from the schema, never hard-coded.
-- **`rt onboard`'s steps** (`agent.go`): when setting up a repository
+- **`ptah onboard`'s steps** (`agent.go`): when setting up a repository
   changes, such as a new file to commit or a new hook.
 - **`README.md`** (the usage block and any section the change affects) and
   **`docs/architecture.html`** (the file map, command table and flows).
@@ -75,7 +76,7 @@ touches:
 The same holds for ra: its `commands` table, error messages, `ra prime`'s
 guidance and `ra onboard`'s steps, all in `cmd/ra`.
 
-Check what an agent would see: run `/tmp/rt`, `/tmp/rt <command> -h` and
-`/tmp/rt prime` in a scratch project and read the output cold. Where it
+Check what an agent would see: run `/tmp/ptah`, `/tmp/ptah <command> -h` and
+`/tmp/ptah prime` in a scratch project and read the output cold. Where it
 matters, assert the text in the end-to-end tests, as `TestPrime` does.
 For ra, the same with `/tmp/ra`.

@@ -54,7 +54,7 @@ func openDB() (*db, error) {
 		return nil, err
 	}
 	for _, v := range d.violations(d.tasks) {
-		fmt.Fprintln(os.Stderr, "rt: warning:", v)
+		fmt.Fprintln(os.Stderr, "ptah: warning:", v)
 	}
 	return d, nil
 }
@@ -74,7 +74,7 @@ func loadDB(path string) (*db, error) {
 	return newDB(path, tasks, s), nil
 }
 
-// lockDB takes the write lock, waiting for any other rt to finish. It locks
+// lockDB takes the write lock, waiting for any other ptah to finish. It locks
 // the directory, not tasks.rec: transaction renames a new file over
 // tasks.rec, and a lock on the old one would guard nothing.
 func lockDB() (unlock func(), err error) {
@@ -88,7 +88,7 @@ func lockDB() (unlock func(), err error) {
 	}
 	fd := int(dir.Fd())
 	if syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		fmt.Fprintln(os.Stderr, "rt: waiting for another rt to finish writing")
+		fmt.Fprintln(os.Stderr, "ptah: waiting for another ptah to finish writing")
 		if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
 			dir.Close()
 			return nil, err
@@ -116,7 +116,7 @@ func findDB() (string, error) {
 		_, gitErr := os.Stat(filepath.Join(dir, ".git"))
 		parent := filepath.Dir(dir)
 		if parent == dir || gitErr == nil {
-			return "", fmt.Errorf("no %s here or in a parent directory up to the repository root (run rt init)", dbFile)
+			return "", fmt.Errorf("no %s here or in a parent directory up to the repository root (run ptah init)", dbFile)
 		}
 		dir = parent
 	}
@@ -300,7 +300,7 @@ func (d *db) replace(id string, r record) error {
 }
 
 // idPool hands out every new task ID, so none matches an archived task: that
-// task's ID would collide the next time rt archive ran.
+// task's ID would collide the next time ptah archive ran.
 type idPool struct {
 	dbPath   string
 	archived map[string]bool // read on the first draw
@@ -358,7 +358,7 @@ func (p *idPool) readArchive() error {
 
 // step is one change to the database: what it does, in words, and doing it.
 // Commands build their steps first, so the same changes can be listed
-// (rt fix) or applied together in one transaction.
+// (ptah fix) or applied together in one transaction.
 type step struct {
 	desc  string // empty for steps not worth reporting
 	apply func(tx *db) error

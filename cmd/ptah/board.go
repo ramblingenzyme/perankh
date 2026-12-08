@@ -84,7 +84,7 @@ func (d *db) columns(f *filter, all bool) []column {
 	for _, c := range cols {
 		slices.SortStableFunc(c.cards, func(a, b record) int { return d.urgency(a) - d.urgency(b) })
 	}
-	// Undated closes, from before rt stamped Closed, parse as zero: oldest.
+	// Undated closes, from before ptah stamped Closed, parse as zero: oldest.
 	slices.SortStableFunc(closed.cards, func(a, b record) int {
 		return closedAt(b).Compare(closedAt(a))
 	})

@@ -15,7 +15,7 @@ type schema struct {
 	closed   int                 // index of the first closed status
 	types    []string            // nil when Type isn't an enum
 	priority []string            // most urgent first; nil when Priority isn't an enum
-	levels   map[string]int      // type → %rt_level line, 0 at the top
+	levels   map[string]int      // type → %ptah_level line, 0 at the top
 	fields   []string            // every field the descriptor names, in order
 	enums    map[string][]string // every enum field's values
 	defs     map[string]string   // field → its %type definition
@@ -50,13 +50,16 @@ func readSchema(desc record) (schema, error) {
 		return schema{}, err
 	}
 
-	closed := strings.TrimSpace(desc.get("%rt_closed"))
+	closed := strings.TrimSpace(desc.get("%ptah_closed"))
+	if closed == "" && desc.get("%rt_closed") != "" {
+		return schema{}, errors.New(`this tasks.rec is from before rt was renamed ptah; rename its directives: sed -i 's/%rt_/%ptah_/' tasks.rec`)
+	}
 	s.closed = slices.Index(s.statuses, closed)
 	if s.closed < 0 {
-		return schema{}, fmt.Errorf("%%rt_closed: %q is not a Status value", closed)
+		return schema{}, fmt.Errorf("%%ptah_closed: %q is not a Status value", closed)
 	}
 	if s.closed == 0 {
-		return schema{}, fmt.Errorf("%%rt_closed: %q is the default for new tasks, so it must be open", closed)
+		return schema{}, fmt.Errorf("%%ptah_closed: %q is the default for new tasks, so it must be open", closed)
 	}
 
 	s.fields = declaredFields(desc)
@@ -70,13 +73,13 @@ func readSchema(desc record) (schema, error) {
 	}
 
 	s.levels = map[string]int{}
-	for i, line := range desc.all("%rt_level") {
+	for i, line := range desc.all("%ptah_level") {
 		for typ := range strings.FieldsSeq(line) {
 			if !slices.Contains(s.types, typ) {
-				return schema{}, fmt.Errorf("%%rt_level: %q is not a Type value", typ)
+				return schema{}, fmt.Errorf("%%ptah_level: %q is not a Type value", typ)
 			}
 			if _, dup := s.levels[typ]; dup {
-				return schema{}, fmt.Errorf("%%rt_level: %q is on more than one level", typ)
+				return schema{}, fmt.Errorf("%%ptah_level: %q is on more than one level", typ)
 			}
 			s.levels[typ] = i
 		}
@@ -185,7 +188,7 @@ func (s schema) checkValues(prev, next record) error {
 // stampClosed keeps Closed in step with Status: stamped when a task closes,
 // kept while it moves between closed statuses, dropped when it reopens. A
 // Closed date already in next wins, so edit can backdate. Tasks closed
-// before rt tracked this stay undated rather than get a wrong date.
+// before ptah tracked this stay undated rather than get a wrong date.
 func (s schema) stampClosed(prev, next record, now time.Time) record {
 	switch {
 	case !s.isClosed(next.status()):
@@ -197,7 +200,7 @@ func (s schema) stampClosed(prev, next record, now time.Time) record {
 }
 
 // userFields parses -f Name=value flags. Only fields the schema declares
-// and rt gives no meaning to pass, so a typo can't start a new field.
+// and ptah gives no meaning to pass, so a typo can't start a new field.
 func (s schema) userFields(args []string) ([]field, error) {
 	var fields []field
 	var errs []error
@@ -207,7 +210,7 @@ func (s schema) userFields(args []string) ([]field, error) {
 		case !ok:
 			errs = append(errs, fmt.Errorf("-f %q: want Name=value", a))
 		case ownFields[name] != "":
-			errs = append(errs, fmt.Errorf("-f %s: rt's own field; %s", name, ownFields[name]))
+			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", name, ownFields[name]))
 		case !slices.Contains(s.fields, name):
 			errs = append(errs, fmt.Errorf("-f %s: not in the schema (fields -f can set: %s); declare it in tasks.rec first, e.g. %%type: %s line",
 				name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), name))
@@ -220,7 +223,7 @@ func (s schema) userFields(args []string) ([]field, error) {
 	return fields, errors.Join(errs...)
 }
 
-// userFieldNames are the declared fields rt only round-trips.
+// userFieldNames are the declared fields ptah only round-trips.
 func (s schema) userFieldNames() []string {
 	return slices.DeleteFunc(slices.Clone(s.fields), func(n string) bool { return ownFields[n] != "" })
 }

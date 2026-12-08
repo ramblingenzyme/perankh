@@ -13,7 +13,7 @@ import (
 )
 
 // noTTYEnv lets edit run without a terminal, for an editor that is a script.
-const noTTYEnv = "RT_EDIT_NO_TTY"
+const noTTYEnv = "PTAH_EDIT_NO_TTY"
 
 // cmdEdit reopens the editor with the error on top until the record is
 // valid or emptied, so a typo never costs the rest of the edit. Without a
@@ -24,7 +24,7 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 		return errUsage
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv(noTTYEnv) == "" {
-		return fmt.Errorf("edit needs a terminal; use rt set or rt note, or set %s=1 for a scripted editor", noTTYEnv)
+		return fmt.Errorf("edit needs a terminal; use ptah set or ptah note, or set %s=1 for a scripted editor", noTTYEnv)
 	}
 	id := args[0]
 	orig, err := d.task(id)
@@ -32,7 +32,7 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 		return err
 	}
 
-	f, err := os.CreateTemp("", "rt-"+id+"-*.rec")
+	f, err := os.CreateTemp("", "ptah-"+id+"-*.rec")
 	if err != nil {
 		return err
 	}

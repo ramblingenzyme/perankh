@@ -7,17 +7,17 @@ import (
 	"strings"
 )
 
-// Three-way merge of tasks.rec by task Id, for rt fix -write during a
+// Three-way merge of tasks.rec by task Id, for ptah fix -write during a
 // conflicted git merge. Git merges lines, so two branches that each append a
 // task conflict at end of file; merging by record, then by field, leaves only
 // real conflicts: one field changed differently on both sides.
 
-// rt's markers carry an "(rt)" label so fix can tell them from git's, which
+// ptah's markers carry an "(ptah)" label so fix can tell them from git's, which
 // read "<<<<<<< ours" after git checkout --conflict=merge.
 const (
-	markOurs   = "<<<<<<< ours (rt)\n"
+	markOurs   = "<<<<<<< ours (ptah)\n"
 	markSplit  = "=======\n"
-	markTheirs = ">>>>>>> theirs (rt)\n"
+	markTheirs = ">>>>>>> theirs (ptah)\n"
 )
 
 type recFile struct {
@@ -48,7 +48,7 @@ func parseRecFile(s string) (recFile, error) {
 		case !strings.HasPrefix(r[0].name, "%"):
 			f.tasks = append(f.tasks, r)
 		case f.desc != nil:
-			return f, errors.New("more than one record descriptor; rt fix merges a single Task set")
+			return f, errors.New("more than one record descriptor; ptah fix merges a single Task set")
 		default:
 			f.desc = r
 		}

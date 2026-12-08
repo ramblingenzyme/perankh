@@ -1,4 +1,4 @@
-module rec-todo
+module thoth
 
 go 1.27.4
 

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>thoth architecture</title>
+<style>
+  :root {
+    --fg: #1f2937; --muted: #4b5563; --rule: #d1d5db; --bg: #ffffff;
+    --panel: #f3f4f6; --accent: #1d4ed8; --code: #f9fafb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e5e7eb; --muted: #9ca3af; --rule: #374151; --bg: #111827;
+      --panel: #1f2937; --accent: #93c5fd; --code: #0b1220;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.35rem; margin: 2.5rem 0 .5rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.05rem; margin: 1.5rem 0 .25rem; }
+  p, li { max-width: 46rem; }
+  .lede { color: var(--muted); font-size: 1.05rem; }
+  a { color: var(--accent); }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code); padding: .05em .3em; border-radius: 3px; }
+  pre { background: var(--code); border: 1px solid var(--rule); border-radius: 6px; padding: .75rem 1rem; overflow-x: auto; line-height: 1.45; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; margin: .5rem 0 1rem; }
+  th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--rule); }
+  th { font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+  nav { background: var(--panel); border-radius: 6px; padding: .75rem 1rem; margin: 1.5rem 0; }
+  nav ol { margin: 0; padding-left: 1.25rem; columns: 2; }
+  figure { margin: 1.25rem 0; }
+  figcaption { color: var(--muted); font-size: .9rem; margin-top: .4rem; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .box { fill: var(--panel); stroke: var(--rule); }
+  .box-strong { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+  .label { fill: var(--fg); font-size: 13px; font-weight: 600; }
+  .sub { fill: var(--muted); font-size: 11px; }
+  .arrow { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#head); }
+  .note { border-left: 3px solid var(--accent); padding: .25rem 0 .25rem .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>thoth architecture</h1>
+<p class="lede">How ptah, the task tracker, is put together (ra, for decision records, has
+<a href="#ra">its own section</a>): where each piece lives, how a command
+runs, and why the parts are shaped the way they are. For using <code>ptah</code>, see the
+<a href="../README.md">README</a>; for the decisions behind it, the <a href="adr/">ADRs</a>.</p>
+
+<nav aria-label="Contents">
+<ol>
+  <li><a href="#shape">The shape of it</a></li>
+  <li><a href="#files">File map</a></li>
+  <li><a href="#data">Data model</a></li>
+  <li><a href="#lifecycle">Life of a command</a></li>
+  <li><a href="#writes">The write path</a></li>
+  <li><a href="#integrity">Integrity, in three layers</a></li>
+  <li><a href="#concurrency">Concurrency</a></li>
+  <li><a href="#merging">Merging and repair</a></li>
+  <li><a href="#views">Views</a></li>
+  <li><a href="#agents">Agents</a></li>
+  <li><a href="#archive">Archive</a></li>
+  <li><a href="#testing">Testing</a></li>
+  <li><a href="#extending">Extending it</a></li>
+  <li><a href="#ra">ra, for decision records</a></li>
+</ol>
+</nav>
+
+<h2 id="shape">1. The shape of it</h2>
+<p><code>ptah</code> is one Go binary, one package (<code>main</code> in <code>cmd/ptah</code>),
+with one third-party dependency (<code>golang.org/x/term</code>, for terminal size and TTY
+checks). It doesn't own a storage engine. Tasks live in <code>tasks.rec</code>, a
+<a href="https://www.gnu.org/software/recutils/">GNU recutils</a> file committed with the
+project, and almost every read and write goes through the recutils command-line tools.
+<code>ptah</code> adds what recutils can't express: rules spanning records, a workflow, a
+three-way merge, and views.</p>
+
+<figure>
+<svg viewBox="0 0 760 330" role="img" aria-labelledby="dia-title dia-desc" width="100%">
+  <title id="dia-title">ptah's layers</title>
+  <desc id="dia-desc">Commands in main.go and their own files call into the db layer in rec.go.
+  The db layer uses schema, record, graph and check, and runs the recutils tools against
+  tasks.rec. fix and merge read git's merge stages directly. archive writes tasks-archive.rec.</desc>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="fill: var(--muted)"/>
+    </marker>
+  </defs>
+
+  <rect class="box-strong" x="20" y="16" width="720" height="62" rx="8"/>
+  <text class="label" x="36" y="40">Commands</text>
+  <text class="sub" x="36" y="58">main.go table · add ls show next start close mv set note … · edit.go · fix.go · archive.go</text>
+  <text class="sub" x="36" y="72">views: board.go · graphview.go (tree, graph) · agent.go (prime, onboard)</text>
+
+  <rect class="box-strong" x="20" y="118" width="440" height="62" rx="8"/>
+  <text class="label" x="36" y="142">db (rec.go)</text>
+  <text class="sub" x="36" y="162">find · lock · load · transaction · steps · replace</text>
+
+  <rect class="box" x="490" y="118" width="250" height="62" rx="8"/>
+  <text class="label" x="506" y="142">Model</text>
+  <text class="sub" x="506" y="162">schema · record · graph · check (.go)</text>
+
+  <rect class="box" x="20" y="220" width="440" height="56" rx="8"/>
+  <text class="label" x="36" y="244">recutils tools</text>
+  <text class="sub" x="36" y="264">recsel · recins · recset · recdel · recfix</text>
+
+  <rect class="box" x="490" y="220" width="250" height="56" rx="8"/>
+  <text class="label" x="506" y="244">merge.go</text>
+  <text class="sub" x="506" y="264">git's three stages → merged text</text>
+
+  <rect class="box" x="20" y="296" width="210" height="28" rx="6"/>
+  <text class="sub" x="36" y="314">tasks.rec</text>
+  <rect class="box" x="250" y="296" width="210" height="28" rx="6"/>
+  <text class="sub" x="266" y="314">tasks-archive.rec</text>
+  <rect class="box" x="490" y="296" width="250" height="28" rx="6"/>
+  <text class="sub" x="506" y="314">git index (merge stages)</text>
+
+  <path class="arrow" d="M240 78 V114"/>
+  <path class="arrow" d="M615 78 V114"/>
+  <path class="arrow" d="M460 149 H486"/>
+  <path class="arrow" d="M240 180 V216"/>
+  <path class="arrow" d="M125 276 V292"/>
+  <path class="arrow" d="M355 276 V292"/>
+  <path class="arrow" d="M615 296 V280"/>
+  <path class="arrow" d="M700 78 C 760 150, 760 190, 700 216"/>
+</svg>
+<figcaption>Commands sit on the db layer; the db layer runs recutils over
+<code>tasks.rec</code>. Only <code>fix -write</code> (through <code>merge.go</code>) and
+<code>archive</code> write files directly.</figcaption>
+</figure>
+
+<h2 id="files">2. File map</h2>
+<p>Files split by concern, not by size. Each line below is what you'd open the file to find.</p>
+<table>
+<thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
+<tbody>
+<tr><td><code>main.go</code></td><td>The command table, dispatch, and the small commands: <code>init add ls show next start close mv set note link unlink rm</code>. <code>start</code> and <code>close</code> are <code>mv</code> to the status that workflow step means, through the same <code>move</code>. Shared flag and table helpers.</td><td><code>commands</code>, <code>run</code></td></tr>
+<tr><td><code>rec.go</code></td><td>The <code>db</code> type: finding, locking and loading <code>tasks.rec</code>; the transaction; <code>change</code> and its field-level <code>replace</code>; steps; ID generation; the recutils runner.</td><td><code>openDB</code>, <code>transaction</code></td></tr>
+<tr><td><code>schema.go</code></td><td>Reading the <code>%rec: Task</code> descriptor into a <code>schema</code>: statuses and the closed cut point, types, priorities, levels, declared fields and every enum. Status ranking, enum checks, <code>-f</code> parsing and the <code>Closed</code> stamp.</td><td><code>readTasks</code>, <code>readSchema</code></td></tr>
+<tr><td><code>record.go</code></td><td><code>record</code>, an ordered list of fields; parsing recsel output; accessors for the fields ptah gives meaning to, and <code>ownFields</code>, which keeps <code>-f</code> off them; date formats.</td><td><code>record</code>, <code>parseRecords</code></td></tr>
+<tr><td><code>graph.go</code></td><td>The relation index: tasks by ID, and incoming links by relation, so reverse questions (children, what a task blocks) are lookups.</td><td><code>newGraph</code></td></tr>
+<tr><td><code>check.go</code></td><td>Rules recutils can't check: dangling links, cycles, level breaks, a <code>Closed</code> date on an open task.</td><td><code>violations</code></td></tr>
+<tr><td><code>edit.go</code></td><td><code>ptah edit</code>: the editor loop, the save that rechecks for concurrent changes, the no-terminal guard.</td><td><code>cmdEdit</code>, <code>saveEdit</code></td></tr>
+<tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge, dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
+<tr><td><code>merge.go</code></td><td>The three-way merge by task and field, from git's index stages.</td><td><code>merge3</code></td></tr>
+<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one.</td><td><code>cmdArchive</code></td></tr>
+<tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
+<tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
+<tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
+<tr><td><code>template.rec</code></td><td>The schema <code>ptah init</code> writes, embedded into the binary.</td><td></td></tr>
+<tr><td><code>rt_test.go</code></td><td>End-to-end tests against the built binary.</td><td><code>TestMain</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="data">3. Data model</h2>
+<p>A task is a recutils record. The descriptor at the top of <code>tasks.rec</code> is the
+schema, and users edit it: ptah reads it at every start rather than hard-coding values.</p>
+<pre><code>%rec: Task
+%key: Id
+%type: Id regexp /^[a-hjkmnp-z2-9]{4}$/
+%mandatory: Title Status Created
+%unique: Title Status Type Priority Parent Created Closed Description
+%type: Status enum ToDo InProgress Done WontDo
+%ptah_closed: Done
+%type: Type enum Epic Story Task Bug Subtask
+%type: Priority enum P0 P1 P2 P3 P4
+%ptah_level: Epic
+%ptah_level: Story Task Bug
+%ptah_level: Subtask
+%type: Parent,BlockedBy,Related rec Task
+...</code></pre>
+<ul>
+<li><strong>IDs</strong> are four random characters from an alphabet without lookalikes,
+so branches can create tasks without coordinating (<a href="adr/0002-random-four-character-task-ids.md">ADR 2</a>).</li>
+<li><strong>Status</strong> is an ordered enum; <code>%ptah_closed</code> marks the first
+closed value, and every value after it is closed too. Order is workflow order, so sorting by
+status means sorting by progress (<a href="adr/0003-statuses-are-an-ordered-enum-with-one-closed-cut-point.md">ADR 3</a>).</li>
+<li><strong>Relations</strong> are plain fields, each stored on one end only:
+<code>Parent</code> and <code>BlockedBy</code> on the child or waiting task, <code>Related</code>
+once on either. <code>graph.go</code> indexes the other direction on load
+(<a href="adr/0004-fixed-relations-with-optional-type-levels.md">ADR 4</a>).</li>
+<li><strong>Priority</strong> is optional; unset sorts after every value
+(<a href="adr/0005-priority-is-an-optional-ordered-enum.md">ADR 5</a>).</li>
+<li><strong>Notes</strong> are a repeatable <code>Note</code> field, appended and never
+edited, so they merge as a set.</li>
+<li><strong>Everything else</strong> round-trips untouched. A field ptah doesn't know is the
+user's: <code>add</code> and <code>set</code> write it with <code>-f</code> once the
+descriptor declares it, and recutils checks it
+(<a href="adr/0008-fields-a-project-adds-are-set-with-f.md">ADR 8</a>).</li>
+</ul>
+<p>In Go, a task is a <code>record</code>: a slice of name/value fields in file order. It is
+deliberately not a struct: ptah never needs to know every field, and field order and repeats
+must survive a rewrite.</p>
+
+<h2 id="lifecycle">4. Life of a command</h2>
+<p>Every command is a row in the <code>commands</code> table in <code>main.go</code>, with an
+access level that decides what <code>run</code> sets up before calling it:</p>
+<table>
+<thead><tr><th scope="col">Access</th><th scope="col">Meaning</th><th scope="col">Used by</th></tr></thead>
+<tbody>
+<tr><td><code>readDB</code></td><td>Load and validate; no lock.</td><td>ls, show, next, tree, graph, board, prime; edit and rm (which lock later)</td></tr>
+<tr><td><code>writeDB</code></td><td>Take the write lock, then load, and hold the lock until the command returns, so it never acts on a stale read.</td><td>add, start, close, mv, set, note, link, unlink, archive</td></tr>
+<tr><td><code>noDB</code></td><td>No database handed in.</td><td>init (creates it), onboard (runs before it), fix (must open a file that fails validation)</td></tr>
+</tbody>
+</table>
+<p>Loading (<code>openDB</code>) is the same for every command:</p>
+<ol>
+<li><code>findDB</code> walks up from the working directory to the nearest
+<code>tasks.rec</code>, stopping at the repository root.</li>
+<li><code>recfix</code> validates the whole file. Hand edits and git merges bypass recutils'
+write-time checks, so ptah checks at read time; a broken file fails here, with recfix's line
+number, rather than later on some unrelated write.</li>
+<li>One <code>recsel -d</code> returns the descriptor and every task.
+<code>readSchema</code> turns the descriptor into a <code>schema</code>; <code>newGraph</code>
+indexes the tasks.</li>
+<li><code>violations</code> runs the cross-record checks and prints each as a warning. They
+warn rather than fail so the commands that repair them keep working.</li>
+</ol>
+
+<h2 id="writes">5. The write path</h2>
+<p>Writes go through <code>db.transaction</code>, which makes any change of several recutils
+calls land whole or not at all:</p>
+<ol>
+<li>Copy <code>tasks.rec</code> to a scratch file in the same directory.</li>
+<li>Run the change against the copy, as recutils calls (<code>recins</code>,
+<code>recset</code>, <code>recdel</code>).</li>
+<li><code>recfix</code> the copy, and re-run <code>violations</code> on it.</li>
+<li>Refuse if recfix fails, or if the change <em>adds</em> a violation (one already present
+before is tolerated, so repairs aren't blocked by unrelated damage).</li>
+<li>Restore the file mode and rename the copy over <code>tasks.rec</code>.</li>
+</ol>
+<p>A command that changes one task (<code>mv</code>, <code>set</code>, <code>edit</code>,
+<code>note</code>, <code>link</code>, <code>unlink</code>) builds the record it wants and hands
+it to <code>db.change</code>. That checks the enum values the record brings in, stamps or
+clears <code>Closed</code>, and runs <code>replace</code> in a transaction, so no command
+assembles that sequence itself.</p>
+<p>Two helpers shape what goes into a transaction:</p>
+<ul>
+<li><strong>Steps.</strong> A <code>step</code> pairs a description with the change it makes.
+Commands that do several things build their steps first, so the same plan can be applied
+(<code>apply</code>) or only listed (<code>ptah fix</code> without <code>-write</code>).
+<code>removeSteps</code> and <code>unlinkSteps</code> are shared by <code>rm</code>,
+<code>archive</code> and <code>fix</code>.</li>
+<li><strong><code>replace</code></strong> turns a task into a new version by touching only
+values that differ, each set in place. A status change is one <code>recset</code> call and a
+one-line diff, so <code>tasks.rec</code> diffs in review show what changed and nothing else.</li>
+</ul>
+<p class="note">Splicing an ID into a recutils expression (<code>Id = 'k7m2'</code>) is safe
+only because every spliced ID belongs to an existing task, and the schema's Id regexp, enforced
+by recfix on every read, admits no quotes.</p>
+
+<h2 id="integrity">6. Integrity, in three layers</h2>
+<table>
+<thead><tr><th scope="col">Layer</th><th scope="col">Checks</th><th scope="col">When</th></tr></thead>
+<tbody>
+<tr><td>recutils</td><td>Types, enums, the Id key, mandatory and unique fields, any user <code>%constraint</code>: one record at a time.</td><td>Every read (<code>openDB</code>) and every write (transaction).</td></tr>
+<tr><td><code>check.go</code></td><td>Links to missing tasks, <code>Parent</code> and <code>BlockedBy</code> cycles, a parent on the wrong <code>%ptah_level</code>, a <code>Closed</code> date on an open task.</td><td>Warned on every read; new ones refused on write.</td></tr>
+<tr><td>commands and <code>db.change</code></td><td>Input checks with better messages than the layers below: unknown status, type or priority (<code>checkValues</code>), missing link targets, a value line missing its <code>+ </code> in <code>edit</code>.</td><td>Before the transaction starts.</td></tr>
+</tbody>
+</table>
+
+<h2 id="concurrency">7. Concurrency</h2>
+<ul>
+<li><strong>Writers</strong> take an exclusive <code>flock</code> on the directory holding
+<code>tasks.rec</code>, not on the file: the transaction renames a new file into place, and a
+lock on the old inode would guard nothing.</li>
+<li><strong>Readers</strong> take no lock. The rename is atomic, so a reader sees the old
+file or the new one, never half of either.</li>
+<li><strong>Commands that wait on a person</strong> (<code>edit</code> with its editor,
+<code>rm -r</code> with its confirmation) can't hold the lock meanwhile. They read without it,
+then lock, reload, and refuse or re-prompt if what they read has changed.</li>
+</ul>
+
+<h2 id="merging">8. Merging and repair</h2>
+<p><code>tasks.rec</code> lives in the working tree, so branches conflict on it: two branches
+that each add a task both append at the end. git merges lines; <code>ptah fix -write</code>
+merges tasks.</p>
+<ol>
+<li><code>resolveMerge</code> reads git's three index stages (base, ours, theirs) and hands
+them to <code>merge3</code>.</li>
+<li><code>merge3</code> matches tasks by Id. A task both branches created with the same Id
+but different content is renamed on theirs, references included
+(<code>renameCollisions</code>).</li>
+<li><code>mergeRecord</code> merges field by field. Single-valued fields (the
+<code>%unique</code> list) take whichever side changed them, and conflict only when both
+changed them differently (<code>pick3</code>). Multi-valued fields such as labels, blockers
+and notes merge as sets (<code>mergeSet</code>).</li>
+<li>Real conflicts get markers labelled <code>ours (ptah)</code> and <code>theirs (ptah)</code>,
+so a later run can tell ptah's markers from git's.</li>
+</ol>
+<p>After a merge git completed on its own, <code>fix</code> still has work: duplicate IDs
+(<code>dedupe</code>), links to tasks the other branch deleted (<code>unlinkSteps</code>), and
+<code>Closed</code> dates on tasks the merge reopened (<code>unclosedSteps</code>). Cycles and
+level breaks need a person to choose which link goes, so they're only reported.</p>
+
+<h2 id="views">9. Views</h2>
+<table>
+<thead><tr><th scope="col">Command</th><th scope="col">Question it answers</th></tr></thead>
+<tbody>
+<tr><td><code>ls</code>, <code>show</code></td><td>What tasks are there, and what is this one linked to (both directions)?</td></tr>
+<tr><td><code>next</code></td><td>What can I start now? Open, not blocked (directly or through an ancestor), no open children. Started work first, then by priority.</td></tr>
+<tr><td><code>board</code></td><td>Where is everything in the flow? One column per open status, closed statuses folded into one.</td></tr>
+<tr><td><code>tree</code></td><td>What does each goal need? Roots are tasks nothing waits on; children and blockers nest below, so the deepest lines are where to start.</td></tr>
+<tr><td><code>graph</code></td><td>The whole picture, as DOT for graphviz: blockers as arrows, parents as nested boxes, state as colour.</td></tr>
+</tbody>
+</table>
+<p>The relation logic the views share lives on <code>db</code>: <code>ready</code> (what
+<code>next</code> offers), <code>openBlockers</code> (blockers of a task and its ancestors,
+minus anything the task itself is part of), <code>visible</code> (open tasks, plus closed ones
+still holding open work beneath them). <code>ls</code>, <code>show</code> and
+<code>next</code> also print raw records with <code>-rec</code>, for scripts.</p>
+
+<h2 id="agents">10. Agents</h2>
+<p>ptah is built for one person or one agent at a time, not a swarm. It structures work that a
+person directs: agents keep the structure in step and read it for context, rather than
+working through the backlog on their own. Agent support is three things:</p>
+<ul>
+<li><strong>Nothing interactive by accident.</strong> <code>set</code> and <code>note</code>
+change tasks without an editor; <code>edit</code> refuses without a terminal unless
+<code>PTAH_EDIT_NO_TTY</code> is set; <code>rm -r</code> cancels when nobody answers.</li>
+<li><strong><code>ptah prime</code></strong> prints where things stand: guidance on keeping the
+structure in step (written from the schema's own status names), the work in progress with its
+notes, and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
+<code>ptah tree</code>. Context, not a queue: it shows no ready list. It is the one place the
+agent guidance is written down; a SessionStart hook or one line in <code>AGENTS.md</code>
+points at it.</li>
+<li><strong><code>ptah onboard</code></strong> prints the steps to set a repository up, for the
+agent to carry out where the user can see them, ending with building the first goals with the
+user rather than importing a backlog. <code>ptah init</code> never edits agent files.</li>
+</ul>
+
+<h2 id="archive">11. Archive</h2>
+<p>Every command re-reads the whole of <code>tasks.rec</code>, so closed tasks cost time
+forever. <code>ptah archive</code> moves them into <code>tasks-archive.rec</code>
+(<a href="adr/0006-archive-closed-tasks-to-a-second-file.md">ADR 6</a>). The order of
+operations is the design: the archive is written and validated first, and only then do tasks
+leave <code>tasks.rec</code>. A failure in between leaves a duplicate, which a retry skips,
+never a lost task. A closed task with children still open stays, so no parent link dangles.
+Tasks named by ID are refused instead of skipped, since the user asked for them. Every new ID, from <code>add</code> or from <code>fix -write</code> renaming a duplicate or
+a merge collision, comes from an <code>idPool</code>, which keeps it clear of archived ones
+(<a href="adr/0007-every-new-id-avoids-archived-ones.md">ADR 7</a>).</p>
+
+<h2 id="testing">12. Testing</h2>
+<p>Tests are end to end. <code>TestMain</code> builds the binary once; each test makes a
+temporary project (and, for merge tests, a git repository), drives <code>ptah</code> as a user
+would, and checks output or file contents. Edits behind ptah's back, as a hand edit or merge
+would make them, go through <code>recset</code> directly. Go's coverage tool reports almost
+nothing because the code under test runs in a child process; the suite still exercises every
+command.</p>
+<pre><code>go test -count=1 ./...</code></pre>
+<p>Needs GNU recutils and git on <code>PATH</code>; graphviz is optional (the graph test
+checks the DOT parses when <code>dot</code> is present).</p>
+
+<h2 id="extending">13. Extending it</h2>
+<ul>
+<li><strong>A new command:</strong> a row in <code>commands</code> and a
+<code>cmdX(d *db, args []string, out io.Writer) error</code>. Pick its access level; do
+multi-call writes in one <code>transaction</code>; return <code>errUsage</code> for bad
+arguments. It goes in <code>main.go</code> unless it is its own concern.</li>
+<li><strong>A new field with meaning:</strong> an accessor in <code>record.go</code> and an
+<code>ownFields</code> entry naming how to set it; if
+schema-driven, read it in <code>readSchema</code> the way <code>Priority</code> is, and
+degrade when a file's descriptor lacks it.</li>
+<li><strong>A new relation:</strong> <code>relationFields</code>, then every place that
+switches on relations. It is a code change by design
+(<a href="adr/0004-fixed-relations-with-optional-type-levels.md">ADR 4</a>).</li>
+<li><strong>A decision that's expensive to reverse</strong> (data model, file layout,
+dependency): write an ADR in <code>docs/adr/</code>.</li>
+</ul>
+
+<h2 id="ra">14. ra, for decision records</h2>
+<p><code>cmd/ra</code> is a second, smaller binary in the same module. It keeps
+<a href="https://adr.github.io/madr/">MADR</a> decision records, wherever the repository keeps them, and
+shares no code with ptah: the files are the whole database, and ra needs neither recutils nor
+git. It lives here because it grew out of ptah and copies its agent pattern (a
+<code>prime</code>, an <code>onboard</code>, errors that name the fix), not because the two
+call each other.</p>
+<table>
+<thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
+<tbody>
+<tr><td><code>main.go</code></td><td>The command table, dispatch, and <code>new supersede amend renumber check</code>. <code>supersede</code> and <code>amend</code> share <code>follow</code>: write the new ADR, then point the old one's status at it.</td><td><code>commands</code>, <code>run</code></td></tr>
+<tr><td><code>adr.go</code></td><td>The <code>set</code> of ADRs: finding the ADR directory by walking up (an <code>.adr-dir</code> file, adr-tools' convention, else one of the usual paths, refusing to pick between two), reading each file's frontmatter status and title, resolving what the user typed to one file, writing new ADRs and statuses, and <code>renumber</code>.</td><td><code>openSet</code>, <code>parse</code></td></tr>
+<tr><td><code>check.go</code></td><td><code>ra check</code>: unknown statuses, supersede and amend links to missing or rejected ADRs, supersede cycles, numbers two ADRs share.</td><td><code>check</code></td></tr>
+<tr><td><code>agent.go</code></td><td><code>ra prime</code> and <code>ra onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
+<tr><td><code>template.md</code></td><td>The ADR <code>ra new</code> writes, embedded into the binary.</td><td></td></tr>
+<tr><td><code>ra_test.go</code></td><td>End-to-end tests against the built binary, with ADRs written behind ra's back to stand in for hand edits and merges.</td><td><code>TestMain</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Only the status is structured.</strong> ra reads the frontmatter line by line for
+<code>status:</code> rather than parsing YAML, so it needs no dependency and leaves MADR's
+other keys alone. A replaced decision's status is MADR's
+<code>superseded by [ADR-0009](0009-use-postgres.md)</code>; one still in force with changes is
+ra's own <code>amended by [ADR-0009](…), [ADR-0012](…)</code>, which MADR's open status list
+allows. The reverse link is written once, as a line opening the newer ADR, and never checked
+against the status: the status is what ra reads.</li>
+<li><strong>Links name files, not numbers.</strong> Two branches can both add 0009. The link
+target tells them apart, so <code>renumber</code> rewrites every link to the file it moves
+exactly, and reports the prose mentions ("ADR 9") it can't attribute.</li>
+<li><strong>No scope.</strong> <code>prime</code> lists decisions in force by title and leaves
+relevance to the agent. A list of paths per decision goes stale silently as code grows, and a
+stale one hides a decision; a title doesn't.</li>
+<li><strong>People accept.</strong> ra writes ADRs as proposed and changes an existing one only
+to mark it superseded or renumber it, always by writing a temporary file and renaming it into
+place. Accepting is a one-line edit a person makes.</li>
+</ul>
+
+</main>
+</body>
+</html>

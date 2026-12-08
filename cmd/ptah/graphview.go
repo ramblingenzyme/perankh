@@ -170,7 +170,7 @@ func (d *db) meta(t record) string {
 // cmdGraph prints the task graph as graphviz DOT, for dot -Tsvg. Blockers
 // are arrows, flowing left to right like a plan; Parent is drawn as nesting,
 // so the two kinds of edge never look alike. Colour carries state: the
-// green-bordered tasks are rt next's.
+// green-bordered tasks are ptah next's.
 func cmdGraph(d *db, args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("graph", flag.ExitOnError)
 	all := fl.Bool("a", false, "include closed tasks")
@@ -187,7 +187,7 @@ func cmdGraph(d *db, args []string, out io.Writer) error {
 	fmt.Fprint(out, `digraph tasks {
   rankdir=LR; nodesep=0.25; ranksep=0.6; pack=true; packmode="array_u";
   fontname="Helvetica"; fontsize=10; fontcolor="#6b7280"; labelloc=b;
-  label="arrow: blocker → blocked task    green border: ready (rt next)    red border: blocked    blue: in progress    box: parent and its subtree";
+  label="arrow: blocker → blocked task    green border: ready (ptah next)    red border: blocked    blue: in progress    box: parent and its subtree";
   node [shape=box, style="rounded,filled", fillcolor=white, color="#9ca3af", fontname="Helvetica", fontsize=11, margin="0.15,0.08"];
   edge [color="#4b5563", arrowsize=0.7];
 `)

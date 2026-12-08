@@ -44,7 +44,7 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 	if marks := conflictMarkers(string(data)); len(marks) > 0 {
 		hint := "resolve by hand"
 		if !*write {
-			hint = "rt fix -write during the merge resolves what it can"
+			hint = "ptah fix -write during the merge resolves what it can"
 		}
 		return fmt.Errorf("unresolved conflict markers at %s:%s (%s)", dbFile, strings.Join(marks, ","), hint)
 	}
@@ -98,13 +98,13 @@ func printPreview(out io.Writer, steps []step) {
 	if len(steps) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "rt fix -write would:")
+	fmt.Fprintln(out, "ptah fix -write would:")
 	for _, s := range steps {
 		fmt.Fprintln(out, "  "+s.desc)
 	}
 }
 
-// unclosedSteps drops Closed from open tasks. rt's own writes never leave
+// unclosedSteps drops Closed from open tasks. ptah's own writes never leave
 // one (see stampClosed); hand edits and merges can.
 func (d *db) unclosedSteps() []step {
 	var steps []step
@@ -120,7 +120,7 @@ func (d *db) unclosedSteps() []step {
 }
 
 // resolveMerge merges tasks.rec by record if git left it conflicted. It does
-// nothing once rt's own markers replace git's: git keeps the stages until the
+// nothing once ptah's own markers replace git's: git keeps the stages until the
 // file is added, and merging from them again would discard every edit since,
 // hand resolutions included.
 func resolveMerge(path string, out io.Writer) error {
@@ -150,14 +150,14 @@ func resolveMerge(path string, out io.Writer) error {
 	}
 	printLines(out, res.renamed)
 	if len(res.conflicts) > 0 {
-		return fmt.Errorf("merged by record; resolve these by hand, then run rt fix again:\n  %s",
+		return fmt.Errorf("merged by record; resolve these by hand, then run ptah fix again:\n  %s",
 			strings.Join(res.conflicts, "\n  "))
 	}
 	fmt.Fprintln(out, "merged tasks.rec by record")
 	return nil
 }
 
-// hasGitMarkers tells git's conflict markers from rt's.
+// hasGitMarkers tells git's conflict markers from ptah's.
 func hasGitMarkers(s string) bool {
 	for line := range strings.Lines(s) {
 		if strings.HasPrefix(line, "<<<<<<<") && line != markOurs {
