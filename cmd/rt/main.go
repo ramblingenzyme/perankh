@@ -501,7 +501,9 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	}
 	doomed := selected(d)
 	if len(doomed) > 1 {
-		printTasks(os.Stderr, d.lookup(doomed))
+		if err := printTasks(os.Stderr, d.lookup(doomed)); err != nil {
+			return err
+		}
 		fmt.Fprintf(os.Stderr, "Delete these %d tasks? [y/N] ", len(doomed))
 		answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {

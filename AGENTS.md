@@ -12,7 +12,8 @@ out, and [`docs/adr/`](docs/adr/) for why.
   recutils and git, which Go's test cache doesn't track.
 - Build: `go build -o /tmp/rt ./cmd/rt`. A bare `go build ./...` writes an
   `rt` binary into the repository root; don't leave it there.
-- Also run `go vet ./...` and `gofmt -l cmd/rt` (should print nothing).
+- Lint: `golangci-lint run` (v2; config in `.golangci.yml`). It runs
+  `go vet` and checks `gofmt`, so it replaces running those by hand.
 
 ## Tests
 

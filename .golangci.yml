@@ -1,0 +1,55 @@
+version: "2"
+
+# The standard set plus linters that find bugs or dead weight. Left off on
+# purpose: whitespace and naming taste (wsl, nlreturn, varnamelen, lll),
+# rules against idioms this code uses deliberately (nonamedreturns,
+# noinlineerr, gochecknoglobals for its tables, goconst for recutils field
+# names), and err113/wrapcheck, since rt's errors are messages to a person
+# rather than values callers match on.
+linters:
+  enable:
+    - dupl
+    - errorlint
+    - gocognit
+    - gocritic
+    - gosec
+    - misspell
+    - modernize
+    - nilerr
+    - nolintlint
+    - revive
+    - thelper
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - usetesting
+  settings:
+    errcheck:
+      exclude-functions:
+        # Every FlagSet uses flag.ExitOnError, so Parse never returns one.
+        - (*flag.FlagSet).Parse
+    gosec:
+      excludes:
+        - G104 # errcheck covers it, with the exclusions above
+        - G204 # rt exists to run recutils and git with arguments it builds
+        - G301 # tasks.rec and its archive are committed files: 0644 is right
+        - G302
+        - G306
+        - G304 # paths come from the user's own project
+        - G703
+        - G404 # task IDs need to be unlikely to collide, not unguessable
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # rt's errors are messages to a person, not strings for wrapping: they
+      # quote fields like "Id" and span lines.
+      - linters: [staticcheck, revive]
+        text: (ST1005|error-strings)
+
+formatters:
+  enable:
+    - gofmt

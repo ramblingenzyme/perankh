@@ -71,7 +71,7 @@ func readSchema(desc record) (schema, error) {
 
 	s.levels = map[string]int{}
 	for i, line := range desc.all("%rt_level") {
-		for _, typ := range strings.Fields(line) {
+		for typ := range strings.FieldsSeq(line) {
 			if !slices.Contains(s.types, typ) {
 				return schema{}, fmt.Errorf("%%rt_level: %q is not a Type value", typ)
 			}

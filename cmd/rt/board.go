@@ -212,11 +212,11 @@ func shortDate(t time.Time) string {
 	return t.Format("2 Jan 2006")
 }
 
-// wrap breaks s into at most max lines of width w, ending in … if cut.
-func wrap(s string, w, max int) []string {
+// wrap breaks s into at most maxLines lines of width w, ending in … if cut.
+func wrap(s string, w, maxLines int) []string {
 	var lines []string
 	cur := ""
-	for _, word := range strings.Fields(s) {
+	for word := range strings.FieldsSeq(s) {
 		for runes(word) > w { // a word longer than a line breaks mid-word
 			if cur != "" {
 				lines, cur = append(lines, cur), ""
@@ -236,9 +236,9 @@ func wrap(s string, w, max int) []string {
 	if cur != "" {
 		lines = append(lines, cur)
 	}
-	if len(lines) > max {
-		lines = lines[:max]
-		lines[max-1] = fit(lines[max-1], w-1) + "…"
+	if len(lines) > maxLines {
+		lines = lines[:maxLines]
+		lines[maxLines-1] = fit(lines[maxLines-1], w-1) + "…"
 	}
 	return lines
 }

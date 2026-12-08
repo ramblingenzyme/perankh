@@ -185,7 +185,7 @@ func conflictMarkers(s string) []string {
 func mergeStages(dir string) (stages [3]string, ok bool, err error) {
 	unmerged, err := tool("git", "-C", dir, "ls-files", "-u", "--", dbFile)
 	if err != nil || unmerged == "" {
-		return stages, false, nil
+		return stages, false, nil //nolint:nilerr // no git, or not a git repo, means no merge to resolve
 	}
 	for i := range stages {
 		stages[i], err = tool("git", "-C", dir, "show", fmt.Sprintf(":%d:./%s", i+1, dbFile))

@@ -139,7 +139,8 @@ func appendArchive(path string, desc record, tasks []record) error {
 	}
 	byID := newGraph(archived).byID
 
-	text := strings.TrimRight(string(data), "\n") + "\n"
+	var text strings.Builder
+	text.WriteString(strings.TrimRight(string(data), "\n") + "\n")
 	for _, t := range tasks {
 		prev, ok := byID[t.id()]
 		switch {
@@ -148,7 +149,7 @@ func appendArchive(path string, desc record, tasks []record) error {
 		case ok:
 			return fmt.Errorf("%s is already in %s with different content; reconcile by hand", t.id(), archiveFile)
 		}
-		text += "\n" + t.String()
+		text.WriteString("\n" + t.String())
 	}
 
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+archiveFile+".*")
@@ -156,7 +157,7 @@ func appendArchive(path string, desc record, tasks []record) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.WriteString(text)
+	_, err = tmp.WriteString(text.String())
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}

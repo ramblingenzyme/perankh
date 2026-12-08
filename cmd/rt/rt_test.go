@@ -143,8 +143,10 @@ func TestAddAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString("\nId: BAD!\nTitle: x\nStatus: ToDo\nCreated: Sat, 05 Dec 2026 00:00:00 +0000\n")
-	f.Close()
+	if _, err := f.WriteString("\nId: BAD!\nTitle: x\nStatus: ToDo\nCreated: Sat, 05 Dec 2026 00:00:00 +0000\n"); err != nil {
+		t.Fatal(err)
+	}
+	must(t, f.Close())
 	out, err := rt(t, dir, "ls")
 	if err == nil || !strings.Contains(out, "tasks.rec:") {
 		t.Errorf("ls on broken file: err=%v, want recfix error naming the line:\n%s", err, out)
@@ -255,7 +257,7 @@ else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi
 func TestShowAndNext(t *testing.T) {
 	dir := t.TempDir()
 	mustRT(t, dir, "init")
-	close := func(id string) { recset(t, dir, id, "-f", "Status", "-s", "Done") }
+	closeTask := func(id string) { recset(t, dir, id, "-f", "Status", "-s", "Done") }
 	next := func() []string { return listIDs(t, dir, "next") }
 	wantNext := func(want ...string) {
 		t.Helper()
@@ -279,9 +281,9 @@ func TestShowAndNext(t *testing.T) {
 
 	// Containers wait for their children; blocked tasks wait for blockers.
 	wantNext(sub, blocker)
-	close(blocker)
+	closeTask(blocker)
 	wantNext(sub, waiting)
-	close(sub)
+	closeTask(sub)
 	wantNext(story, waiting)
 
 	// Both directions of every relation.
@@ -462,6 +464,7 @@ func TestRmRecursive(t *testing.T) {
 
 // gitRepo runs git isolated from the user's config.
 func gitRepo(t *testing.T, dir string) func(args ...string) error {
+	t.Helper()
 	return func(args ...string) error {
 		t.Helper()
 		c := exec.Command("git", args...)
@@ -471,7 +474,7 @@ func gitRepo(t *testing.T, dir string) func(args ...string) error {
 			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
 		out, err := c.CombinedOutput()
 		if err != nil {
-			return fmt.Errorf("git %v: %v\n%s", args, err, out)
+			return fmt.Errorf("git %v: %w\n%s", args, err, out)
 		}
 		return nil
 	}
@@ -781,8 +784,8 @@ func TestBoard(t *testing.T) {
 	board := mustRT(t, dir, "board", "-w", fmt.Sprint(width))
 	column := func(id string) int {
 		for line := range strings.Lines(board) {
-			if i := strings.Index(line, id); i >= 0 {
-				return runes(line[:i]) / colWide
+			if before, _, ok := strings.Cut(line, id); ok {
+				return runes(before) / colWide
 			}
 		}
 		return -1
@@ -1335,8 +1338,9 @@ No dependencies:
 	}
 
 	dot := mustRT(t, dir, "graph")
-	cluster := dot[strings.Index(dot, `subgraph "cluster_`+epic+`"`):]
-	if !strings.Contains(cluster[:strings.Index(cluster, "\n  }")], `"`+sub+`" [label=`) {
+	_, cluster, _ := strings.Cut(dot, `subgraph "cluster_`+epic+`"`)
+	cluster, _, _ = strings.Cut(cluster, "\n  }")
+	if !strings.Contains(cluster, `"`+sub+`" [label=`) {
 		t.Errorf("%s isn't drawn inside its epic's box:\n%s", sub, dot)
 	}
 	for _, w := range []string{

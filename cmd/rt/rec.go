@@ -407,15 +407,14 @@ func (d *db) unlinkSteps(gone func(id string) bool) []step {
 			continue
 		}
 		for _, rel := range relationFields {
-			refs := t.all(rel)
 			// Highest index first so earlier indexes stay valid.
-			for n := len(refs) - 1; n >= 0; n-- {
-				if !gone(refs[n]) {
+			for n, ref := range slices.Backward(t.all(rel)) {
+				if !gone(ref) {
 					continue
 				}
 				id, field := t.id(), fmt.Sprintf("%s[%d]", rel, n)
 				steps = append(steps, step{
-					fmt.Sprintf("unlink %s %s %s", id, rel, refs[n]),
+					fmt.Sprintf("unlink %s %s %s", id, rel, ref),
 					func(tx *db) error { return tx.set(id, "-f", field, "-d") },
 				})
 			}
@@ -426,7 +425,7 @@ func (d *db) unlinkSteps(gone func(id string) bool) []step {
 
 func tool(name string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
-	c := exec.Command(name, args...)
+	c := exec.Command(name, args...) //nolint:gosec // no shell: args reach recutils and git as argv
 	c.Stdout, c.Stderr = &stdout, &stderr
 	if err := c.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
