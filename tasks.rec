@@ -1,10 +1,4 @@
-# Task database for rt. The descriptor below is the schema: edit it freely.
-# Status: declared order is workflow order, the first value is the default
-# for new tasks, and %rt_closed names the first closed status.
-# Priority: most urgent first; next, ls and board sort by it within a
-# status, unset last.
-# %rt_level: one line per hierarchy level, top first. A parent's type must be
-# on a higher level than its child's; types not listed nest anywhere.
+# Task database for ptah. The descriptor below is the schema: edit it# freely.# Status: declared order is workflow order, the first value is the default# for new tasks, and %ptah_closed names the first closed status.# Priority: an enum, most urgent first, or a range such as range 1 100,# with %ptah_urgent: 100 if the high end is most urgent. next, ls and# board sort by it within a status, unset last.# %ptah_level: one line per hierarchy level, top first. A parent's type# must be on a higher level than its child's; types not listed nest# anywhere.
 
 %rec: Task
 %key: Id
@@ -13,13 +7,160 @@
 %unique: Title Status Type Priority Parent Created Closed Description
 %type: Title line
 %type: Status enum ToDo InProgress Done WontDo
-%rt_closed: Done
+%ptah_closed: Done
 %type: Type enum Epic Story Task Bug Subtask
-%type: Priority enum P0 P1 P2 P3 P4
-%rt_level: Epic
-%rt_level: Story Task Bug
-%rt_level: Subtask
+%type: Priority range 1 20
+%ptah_urgent: 1
+%ptah_level: Epic
+%ptah_level: Story Task Bug
+%ptah_level: Subtask
 %type: Label regexp /^[a-z0-9-]+$/
 %type: Parent,BlockedBy,Related rec Task
 %type: Created,Closed date
 %auto: Created
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: 34qh
+Title: ra checks and writes ADRs the way projects keep them
+Status: ToDo
+Type: Epic
+Priority: 2
+Label: ra
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: xvbb
+Title: ra check reports broken ADR links in the body
+Status: ToDo
+Type: Bug
+Priority: 2
+Parent: 34qh
+Description: README promises check reports broken links, but check.go only follows status-line links. Repro: append [ADR-0009](0009-gone.md) to an ADR; ra check says no problems. Report every markdown link to an NNNN-*.md that isn't in the set.
+Label: ra
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: ws49
+Title: ra new uses the project adr-template.md when present
+Status: ToDo
+Type: Task
+Priority: 7
+Parent: 34qh
+Description: template.md is embedded; loadSet already skips adr-template.md in the ADR directory but create never uses it. Use it when present, with the same {date} {title} {context} placeholders, and say so in ra onboard.
+Label: ra
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: 43gh
+Title: ra ls lists ADRs with title and status
+Status: ToDo
+Type: Task
+Priority: 12
+Parent: 34qh
+Description: Listing ADRs today means ra prime, which wraps the table in agent guidance. Reuse prime's table; consider -s status filter.
+Label: ra
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: 9q5q
+Title: thoth releases projects that ship pre-releases and link versions
+Status: ToDo
+Type: Epic
+Priority: 3
+Label: thoth
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: qdx2
+Title: thoth bumps from pre-release versions
+Status: ToDo
+Type: Bug
+Priority: 3
+Parent: 9q5q
+Description: Newest 1.2.0-rc.1: bare thoth release and thoth ls fail with isn't MAJOR.MINOR.PATCH. nextVersion needs to strip the pre-release (rc to final is a release of the core version), and older() needs semver pre-release precedence; see its ponytail.
+Label: thoth
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: x9r7
+Title: thoth release says to tag the version
+Status: ToDo
+Type: Task
+Priority: 8
+Parent: 9q5q
+Description: check skips versions with no tag silently, so an untagged project never gets the released-section check. After writing, release should print the next steps: git tag, or gh release create with --notes-file <(thoth notes VERSION), then git fetch --tags.
+Label: thoth
+BlockedBy: jq5w
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: tfjt
+Title: ptah finds tasks by any field, archived ones included
+Status: ToDo
+Type: Epic
+Priority: 6
+Label: ptah
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: cnne
+Title: ptah show finds archived tasks
+Status: ToDo
+Type: Task
+Priority: 9
+Parent: tfjt
+Description: After archive, show <id> errors as if the task never existed. Fall back to tasks-archive.rec read-only, marked as archived.
+Label: ptah
+
+Created: Wed, 09 Dec 2026 15:42:38 +1100
+Id: 5wq6
+Title: Decide whether tasks link to ADRs and changelog entries
+Status: ToDo
+Type: Story
+Priority: 18
+Description: A task can't reference an ADR or a changelog entry except as free text, and thoth add doesn't prompt to close a task. AGENTS.md says no tool calls another; any link has to keep that, e.g. plain-text references each tool's check can verify. Decide in an ADR before building.
+Label: design
+
+Created: Wed, 09 Dec 2026 15:42:49 +1100
+Id: 3yyj
+Title: thoth release -n prints the section without writing
+Status: ToDo
+Type: Task
+Priority: 5
+Parent: 9q5q
+Description: ls shows the next version but not the section release would write; today the only preview is release then git checkout. Print p.section(...) without writing or deleting.
+Label: thoth
+
+Created: Wed, 09 Dec 2026 15:42:49 +1100
+Id: qbnb
+Title: thoth release adds a link definition for the new version
+Status: ToDo
+Type: Task
+Priority: 10
+Parent: 9q5q
+Description: A changelog with [1.2.0]: compare links gets a new ## [1.3.0] with no definition, which renders as literal brackets. When existing definitions follow a pattern, add one for the new version; otherwise leave them alone. Preview with release -n while building it.
+Label: thoth
+BlockedBy: 3yyj
+
+Created: Wed, 09 Dec 2026 15:42:49 +1100
+Id: rajc
+Title: ptah ls -q searches titles and descriptions
+Status: ToDo
+Type: Task
+Priority: 6
+Parent: tfjt
+Description: ls filters by type, label, parent and priority but not text; today it takes ls -rec piped to recsel -e. Add -q matching title and description, case-insensitive, shared by ls and board through filter.
+Label: ptah
+
+Created: Wed, 09 Dec 2026 15:42:49 +1100
+Id: 3shy
+Title: ptah ls and board filter by fields the project adds
+Status: ToDo
+Type: Task
+Priority: 9
+Parent: tfjt
+Description: ADR 0008 lets -f set schema fields but nothing filters on them. Add -f Name=value to filter, and Created/Closed bounds. Builds on the -q change to filter.
+Label: ptah
+BlockedBy: rajc
+
+Created: Wed, 09 Dec 2026 15:54:00 +1100
+Id: jq5w
+Title: thoth notes prints a released section for release tools
+Status: ToDo
+Type: Task
+Priority: 7
+Parent: 9q5q
+Description: gh release create wants notes as a file; today that means cutting the section out of CHANGELOG.md by hand. Print one released section's body, without its heading, reusing changelog.body. Usage: gh release create v1.3.0 --notes-file <(thoth notes 1.3.0).
+Label: thoth
