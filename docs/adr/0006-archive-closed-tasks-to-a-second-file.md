@@ -16,7 +16,7 @@ dead history. Beads compacts old closed issues for the same reason.
 
 ## Decision
 
-- `rt archive [-before date]` moves closed tasks into `tasks-archive.rec`,
+- `ptah archive [-before date]` moves closed tasks into `tasks-archive.rec`,
   beside `tasks.rec`, under the same descriptor so `recsel` can query it.
 - A closed task with children still in `tasks.rec` stays, so no `Parent`
   link dangles. Links from remaining tasks to archived ones are dropped;
@@ -24,7 +24,7 @@ dead history. Beads compacts old closed issues for the same reason.
 - The archive is written and checked with `recfix` before tasks leave
   `tasks.rec`. A failure between the two leaves a copy, never a loss; a
   retry skips copies already archived unchanged.
-- `rt` reads the archive only in `add`, to keep new IDs off archived ones.
+- `ptah` reads the archive only in `add`, to keep new IDs off archived ones.
 
 ## Consequences
 
@@ -33,5 +33,5 @@ dead history. Beads compacts old closed issues for the same reason.
   in `recsel tasks-archive.rec` and git.
 - `BlockedBy` and `Related` links into the archive are lost from the
   remaining tasks.
-- Two files to commit, and both can conflict in a merge. `rt fix -write`
+- Two files to commit, and both can conflict in a merge. `ptah fix -write`
   merges only `tasks.rec`: archive conflicts are resolved by hand.

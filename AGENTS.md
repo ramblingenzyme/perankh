@@ -2,9 +2,8 @@
 
 thoth holds two tools that share no code: ptah (`cmd/ptah`), a task tracker
 over a GNU recutils file, and ra (`cmd/ra`), for MADR decision records.
-ADRs from before ptah was renamed call it rt. Read
-[`docs/architecture.html`](docs/architecture.html) for how the code is laid
-out, and [`docs/adr/`](docs/adr/) for why.
+Read [`docs/architecture.html`](docs/architecture.html) for how the code is
+laid out, and [`docs/adr/`](docs/adr/) for why.
 
 ## Build and test
 

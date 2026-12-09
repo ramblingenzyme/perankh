@@ -15,14 +15,14 @@ recutils' `%auto` reuses IDs after deletes.
 
 IDs are four random characters from `abcdefghjkmnpqrstuvwxyz23456789`, with
 no `0/o` or `1/l/i` to misread. The schema enforces format and uniqueness;
-`rt add` redraws on a local clash.
+`ptah add` redraws on a local clash.
 
 ## Consequences
 
 - No counter to conflict on, and deleting is safe.
 - A cross-branch collision needs the same draw on both sides: about
   (adds on A × adds on B) / 923,521, or 0.3% at 50 each.
-- `rt fix -write` repairs collisions when it can tell the copies apart. One
+- `ptah fix -write` repairs collisions when it can tell the copies apart. One
   that something links to, after a merge git completed cleanly, needs a hand
   rename.
 - IDs carry no order and can't be said as "#12".

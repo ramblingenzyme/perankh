@@ -9,11 +9,11 @@ Amends [ADR-0006](0006-archive-closed-tasks-to-a-second-file.md).
 
 ## Context
 
-ADR 6 has `rt` read the archive only in `add`, to keep new IDs off
+ADR 6 has `ptah` read the archive only in `add`, to keep new IDs off
 archived ones. But `fix -write` draws IDs too: when it renames a duplicate
 left by a clean merge, and when it renames a task both branches created
 during a conflicted one. Those drew against `tasks.rec` alone, so a renamed
-task could take an archived task's ID, and the next `rt archive` would fail
+task could take an archived task's ID, and the next `ptah archive` would fail
 on it.
 
 ## Decision
@@ -22,7 +22,7 @@ on it.
   There is no way to draw an ID that skips it.
 - The archive is read only when an ID is actually drawn, so commands that
   draw none never touch it.
-- An archive with conflict markers is refused, not skipped: `rt` won't draw
+- An archive with conflict markers is refused, not skipped: `ptah` won't draw
   an ID it can't check.
 
 ## Consequences

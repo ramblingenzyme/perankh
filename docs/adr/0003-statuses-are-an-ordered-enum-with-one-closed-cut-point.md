@@ -10,12 +10,12 @@ date: 2026-12-05
 Each project should pick its own statuses, including several closed ones
 (`Done`, `WontDo`). `next` and `ls` must know which are closed. Jira's answer,
 status categories plus a Resolution field plus transition rules, is the
-complexity rt avoids.
+complexity ptah avoids.
 
 ## Decision
 
 - `%type: Status enum` order is workflow order; the first is the default.
-- `%rt_closed` names the first closed status. It and every status after it
+- `%ptah_closed` names the first closed status. It and every status after it
   are closed.
 - No transition rules. `mv` warns when starting blocked work, never refuses.
 

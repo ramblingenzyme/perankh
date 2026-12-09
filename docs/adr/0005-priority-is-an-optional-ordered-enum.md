@@ -20,7 +20,7 @@ on the wrong thing. Beads ranks issues P0–P4 for the same reason.
   `board` sort by priority within a status. Unset sorts after every value.
 - New tasks get no priority by default.
 - A file whose descriptor has no Priority enum works as before; `-P` is
-  refused there, because rt can't rank values it doesn't know.
+  refused there, because ptah can't rank values it doesn't know.
 
 ## Consequences
 

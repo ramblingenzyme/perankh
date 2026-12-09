@@ -19,12 +19,12 @@ merges, but task state would no longer travel with the code it describes.
 
 - One `tasks.rec` per project, found by walking up from the working
   directory. The schema is its `%rec: Task` descriptor.
-- `rt` reads and writes through the rec tools (`recsel`, `recins`, `recset`,
+- `ptah` reads and writes through the rec tools (`recsel`, `recins`, `recset`,
   `recdel`, `recfix`, `recinf`), not a parser of its own.
 - Every command runs `recfix` first. Multi-step writes happen on a scratch
   copy that replaces the file only once valid.
 - Exception: recutils can't write conflict markers, so during a conflicted
-  git merge `rt fix -write` parses git's three versions itself and writes the
+  git merge `ptah fix -write` parses git's three versions itself and writes the
   merged file directly.
 
 ## Consequences
@@ -36,10 +36,10 @@ merges, but task state would no longer travel with the code it describes.
   reason `fix -write` exists.
 - recutils is a runtime dependency; git is too, for `fix -write`.
 - recutils checks one record at a time and ignores `rec` references, so rules
-  spanning records live in `rt` (ADR 4).
-- `%rt_closed` and `%rt_level` rely on recutils tolerating unknown descriptor
+  spanning records live in `ptah` (ADR 4).
+- `%ptah_closed` and `%ptah_level` rely on recutils tolerating unknown descriptor
   fields, which isn't documented.
-- The merge parser handles only what `rt` writes: one record set, no
+- The merge parser handles only what `ptah` writes: one record set, no
   comments between records.
 - A git merge driver could reuse the merge so conflicts never surface.
   Deferred: it needs per-clone git config, and a setup command for it should
