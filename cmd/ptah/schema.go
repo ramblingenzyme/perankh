@@ -19,6 +19,8 @@ type schema struct {
 	fields   []string            // every field the descriptor names, in order
 	enums    map[string][]string // every enum field's values
 	defs     map[string]string   // field → its %type definition
+	required []string            // %mandatory fields
+	once     []string            // fields %unique allows at most once
 }
 
 // readTasks returns the Task descriptor and records in one recsel call.
@@ -63,6 +65,8 @@ func readSchema(desc record) (schema, error) {
 	}
 
 	s.fields = declaredFields(desc)
+	s.required = strings.Fields(strings.Join(desc.all("%mandatory"), " "))
+	s.once = strings.Fields(strings.Join(desc.all("%unique"), " "))
 	s.enums = map[string][]string{}
 	s.defs = map[string]string{}
 	for _, name := range s.fields {

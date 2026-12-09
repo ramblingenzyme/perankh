@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"text/tabwriter"
 
 	"golang.org/x/term"
 )
@@ -41,7 +42,7 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 
 	text := orig.String()
 	for {
-		if err := os.WriteFile(f.Name(), []byte(text), 0o600); err != nil {
+		if err := os.WriteFile(f.Name(), []byte(text+d.editGuide(id)), 0o600); err != nil {
 			return err
 		}
 		if err := runEditor(f.Name()); err != nil {
@@ -69,7 +70,7 @@ func cmdEdit(d *db, args []string, _ io.Writer) error {
 			if current, err = saveEdit(d.path, orig, edited[0]); err == nil && current != nil {
 				err = fmt.Errorf("%s changed while you were editing. Your version is below, the current one\n"+
 					"after it in comments; whatever you save replaces the current one.", id)
-				text = editorNote(err) + withoutComments(string(b)) + "\n" + editorNote(errors.New(current.String()))
+				text = editorNote(err) + withoutComments(string(b)) + "#\n# The current version:\n" + commentOut(current.String())
 				orig = current
 				continue
 			}
@@ -130,13 +131,89 @@ func runEditor(path string) error {
 	return c.Run()
 }
 
+// editorNote heads the reopened file with why the last save was refused.
 func editorNote(err error) string {
+	return commentOut("Not saved: "+err.Error()) + "# Fix it below and save again; the guide at the bottom says what each field\n# takes. Empty the file to cancel.\n"
+}
+
+func commentOut(s string) string {
 	var b strings.Builder
-	for line := range strings.Lines(err.Error()) {
-		b.WriteString("# " + line)
+	for line := range strings.Lines(strings.TrimSuffix(s, "\n") + "\n") {
+		if strings.TrimSpace(line) == "" {
+			b.WriteString("#\n")
+		} else {
+			b.WriteString("# " + line)
+		}
 	}
-	b.WriteString("\n# Fix and save, or empty the file to cancel.\n")
 	return b.String()
+}
+
+// editGuide ends every editor session, as git's commit template does: the
+// format, and what each field takes, read from this project's schema so it
+// says what a save will check. It follows the record with no blank line,
+// since a blank line would end the record and a field added below the guide
+// would read as a second one.
+func (d *db) editGuide(id string) string {
+	var b strings.Builder
+	b.WriteString("#\n")
+	b.WriteString(commentOut(fmt.Sprintf(`Editing task %s. Lines starting with '#' are ignored, and an empty
+file cancels the edit.
+
+One field per line, as "Name: value". Start a line with "+ " to continue
+the value above it. Fields not marked "once" can repeat, one value a line.
+`, id)))
+	b.WriteString("#\n")
+	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	names := d.fields
+	if !slices.Contains(names, "Note") {
+		names = append(slices.Clone(names), "Note")
+	}
+	for _, name := range names {
+		fmt.Fprintf(w, "#   %s\t%s\n", name, d.fieldHelp(name, id))
+	}
+	w.Flush()
+	return b.String()
+}
+
+func (d *db) fieldHelp(name, id string) string {
+	if name == "Id" {
+		return "must stay " + id
+	}
+	def := d.defs[name]
+	kind, rest, _ := strings.Cut(def, " ")
+	var help string
+	switch {
+	case d.enums[name] != nil:
+		help = strings.Join(d.enums[name], " ")
+		if name == "Priority" {
+			help += ", most urgent first"
+		}
+	case def == "rec Task":
+		help = "a task's Id"
+	case def == "line":
+		help = "one line of text"
+	case def == "date":
+		help = "a date, like 2026-12-09"
+	case def == "int":
+		help = "a whole number"
+	case kind == "regexp":
+		help = "matching " + rest
+	case def == "":
+		help = "any text"
+	default:
+		help = def
+	}
+	var marks []string
+	if slices.Contains(d.required, name) {
+		marks = append(marks, "required")
+	}
+	if slices.Contains(d.once, name) {
+		marks = append(marks, "once")
+	}
+	if len(marks) > 0 {
+		help += "; " + strings.Join(marks, ", ")
+	}
+	return help
 }
 
 func withoutComments(s string) string {

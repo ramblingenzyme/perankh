@@ -213,7 +213,7 @@ func TestRelations(t *testing.T) {
 	// edit goes through the same checks: retyping sub (parented to epic) as
 	// an Epic is refused, the editor reopens with why, and emptying cancels.
 	seen := filepath.Join(dir, "seen.txt")
-	script := `if grep -q '^# ' "$1"; then cp "$1" ` + seen + `; : > "$1"
+	script := `if grep -q '^# Not saved' "$1"; then cp "$1" ` + seen + `; : > "$1"
 else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi
 `
 	if out, err := ptahWithEditor(t, dir, script, "edit", sub); err == nil {
@@ -358,7 +358,7 @@ func TestMvEditRm(t *testing.T) {
 
 	// edit: the editor is a script. First pass writes an invalid record;
 	// once ptah reopens it with the error on top, it writes a valid one.
-	script := `if grep -q '^# ' "$1"; then
+	script := `if grep -q '^# Not saved' "$1"; then
   sed -i -e '/^#/d' -e 's/^Type: .*/Type: Bug/' "$1"
 else
   sed -i -e 's/^Title: .*/Title: renamed/' -e 's/^Type: .*/Type: Nope/' "$1"
@@ -961,7 +961,7 @@ func TestEditRejectsBareLine(t *testing.T) {
 	dir := t.TempDir()
 	mustPtah(t, dir, "init")
 	x := addTask(t, dir, "task")
-	script := `if grep -q '^# not a field: "second"' "$1"; then
+	script := `if grep -q '^# Not saved: not a field: "second"' "$1"; then
 	sed -i -e '/^#/d' -e 's/^second$/+ second/' "$1"
 else
 	printf 'Description: first\nsecond\n' >> "$1"
@@ -975,13 +975,45 @@ fi`
 }
 
 // edit's errors name the accepted values, like set's, rather than recfix's.
+// The editor opens with a guide built from the schema, like git's commit
+// template, and a field added below the guide still belongs to the record.
+func TestEditGuide(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	x := addTask(t, dir, "task")
+	seen := filepath.Join(dir, "seen.txt")
+	script := `cp "$1" ` + seen + `; echo 'Label: ui' >> "$1"`
+	if out, err := ptahWithEditor(t, dir, script, "edit", x); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	b, err := os.ReadFile(seen)
+	must(t, err)
+	for _, want := range []string{
+		"Status: ToDo\n#\n# Editing task " + x,
+		"an empty\n# file cancels the edit",
+		`"+ "`,
+		"#   Id           must stay " + x + "\n",
+		"#   Status       ToDo InProgress Done WontDo; required, once\n",
+		"#   Priority     P0 P1 P2 P3 P4, most urgent first; once\n",
+		"#   Label        matching /^[a-z0-9-]+$/\n",
+		"#   Note         any text\n",
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("editor text lacks %q:\n%s", want, b)
+		}
+	}
+	if out := mustPtah(t, dir, "show", x); !strings.Contains(out, "ui") {
+		t.Errorf("label added below the guide wasn't saved:\n%s", out)
+	}
+}
+
 func TestEditRejectsUnknownEnumValue(t *testing.T) {
 	dir := t.TempDir()
 	mustPtah(t, dir, "init")
 	x := addTask(t, dir, "task")
-	script := `if grep -q '^# unknown priority "P9" (one of: P0 P1 P2 P3 P4)' "$1"; then
+	script := `if grep -q '^# Not saved: unknown priority "P9" (one of: P0 P1 P2 P3 P4)' "$1"; then
 	sed -i -e '/^#/d' -e 's/^Priority: P9$/Priority: P1/' "$1"
-elif grep -q '^#' "$1"; then
+elif grep -q '^# Not saved' "$1"; then
 	: > "$1"
 else
 	echo 'Priority: P9' >> "$1"
