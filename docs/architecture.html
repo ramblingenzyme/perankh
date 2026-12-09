@@ -377,8 +377,8 @@ degrade when a file's descriptor lacks it.</li>
 <li><strong>A new relation:</strong> <code>relationFields</code>, then every place that
 switches on relations. It is a code change by design
 (<a href="adr/0004-fixed-relations-with-optional-type-levels.md">ADR 4</a>).</li>
-<li><strong>A decision that's expensive to reverse</strong> (data model, file layout,
-dependency): write an ADR in <code>docs/adr/</code>.</li>
+<li><strong>An architectural decision:</strong> record it in <code>docs/adr/</code> with
+<code>ra new</code>.</li>
 </ul>
 
 <h2 id="ra">14. ra, for decision records</h2>
@@ -395,7 +395,7 @@ call each other.</p>
 <tr><td><code>adr.go</code></td><td>The <code>set</code> of ADRs: finding the ADR directory by walking up (an <code>.adr-dir</code> file, adr-tools' convention, else one of the usual paths, refusing to pick between two), reading each file's frontmatter status and title, resolving what the user typed to one file, writing new ADRs and statuses, and <code>renumber</code>.</td><td><code>openSet</code>, <code>parse</code></td></tr>
 <tr><td><code>check.go</code></td><td><code>ra check</code>: unknown statuses, supersede and amend links to missing or rejected ADRs, supersede cycles, numbers two ADRs share.</td><td><code>check</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ra prime</code> and <code>ra onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
-<tr><td><code>template.md</code></td><td>The ADR <code>ra new</code> writes, embedded into the binary.</td><td></td></tr>
+<tr><td><code>template.md</code></td><td>The ADR <code>ra new</code> writes, embedded into the binary: MADR's sections, each with a <code>{…}</code> line saying what belongs there, for the writer to replace.</td><td></td></tr>
 <tr><td><code>ra_test.go</code></td><td>End-to-end tests against the built binary, with ADRs written behind ra's back to stand in for hand edits and merges.</td><td><code>TestMain</code></td></tr>
 </tbody>
 </table>

@@ -97,7 +97,9 @@ func TestNew(t *testing.T) {
 	}
 	mustRA(t, dir, "new", "Cache: in-process")
 	got := read(t, dir, "0002-cache-in-process.md")
-	for _, want := range []string{"---\nstatus: proposed\ndate: ", "\n---\n\n# Cache: in-process\n", "## Decision Outcome"} {
+	for _, want := range []string{"---\nstatus: proposed\ndate: ", "\n---\n\n# Cache: in-process\n",
+		// Each MADR section says what belongs in it, in a line the writer replaces.
+		"## Context and Problem Statement\n\n{The situation", "## Considered Options\n\n{Each option", "## Decision Outcome\n\n{The option chosen", "### Consequences\n\n{What follows"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("new ADR lacks %q:\n%s", want, got)
 		}
@@ -259,7 +261,7 @@ func TestPrime(t *testing.T) {
 		t.Fatalf("prime layout:\n%s", out)
 	}
 	// The commands an agent needs, and the rules it would otherwise break.
-	for _, w := range []string{"ra new", "ra supersede", "ra amend", "ra check", "renumber", "Only the user accepts", "raise it with the user"} {
+	for _, w := range []string{"ra new", "ra supersede", "ra amend", "ra check", "renumber", "Only the user accepts", "raise it with the user", "replace each {…} line"} {
 		if !strings.Contains(guide, w) {
 			t.Errorf("prime's guidance doesn't mention %q", w)
 		}

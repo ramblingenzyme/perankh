@@ -69,7 +69,7 @@ reads just as well for you.
 ## Decisions
 
 `ra` keeps [MADR](https://adr.github.io/madr/) decision records: one
-markdown file per decision that would be expensive to reverse. It needs only
+markdown file per decision. It needs only
 the files, so it works without ptah. It finds them in the directory named by
 an `.adr-dir` file (as [adr-tools](https://github.com/npryce/adr-tools)
 does), or in `docs/adr`, `docs/decisions`, `doc/adr` or
