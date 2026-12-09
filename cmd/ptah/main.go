@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
-	"time"
 )
 
 //go:embed template.rec
@@ -241,7 +240,9 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 		}
 	}
 	for _, l := range labels {
-		r = append(r, field{"Label", l})
+		if !slices.Contains(r.labels(), l) {
+			r = append(r, field{"Label", l})
+		}
 	}
 	for _, f := range userFields {
 		if f.value != "" {
@@ -484,7 +485,7 @@ func (d *db) move(id, status, note string) error {
 	}
 	next := t.with("Status", status)
 	if note != "" {
-		next = next.plus("Note", time.Now().Format(noteDateFormat)+" "+note)
+		next = next.plus("Note", newNote(note))
 	}
 	if err := d.change(id, next); err != nil {
 		return err
@@ -570,8 +571,7 @@ func cmdNote(d *db, args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	note := time.Now().Format(noteDateFormat) + " " + text
-	return d.change(id, t.plus("Note", note))
+	return d.change(id, t.plus("Note", newNote(text)))
 }
 
 // cmdRm leaves children in place, parentless, unless -r asks for the whole

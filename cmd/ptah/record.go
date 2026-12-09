@@ -112,6 +112,10 @@ func closedAt(t record) time.Time {
 // noteDateFormat leads each note: sortable, and short enough to read inline.
 const noteDateFormat = "2006-01-02 15:04"
 
+func newNote(text string) string {
+	return time.Now().Format(noteDateFormat) + " " + text
+}
+
 // Accessors for the fields ptah gives meaning to. Any other field belongs to
 // the user and only round-trips.
 func (r record) id() string { return r.get("Id") }
