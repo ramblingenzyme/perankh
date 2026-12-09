@@ -51,8 +51,9 @@
 <main>
 
 <h1>perankh architecture</h1>
-<p class="lede">How ptah, the task tracker, is put together (ra, for decision records, has
-<a href="#ra">its own section</a>): where each piece lives, how a command
+<p class="lede">How ptah, the task tracker, is put together (ra, for decision records, and
+thoth, for the changelog, have sections of their own: <a href="#ra">ra</a>,
+<a href="#thoth">thoth</a>): where each piece lives, how a command
 runs, and why the parts are shaped the way they are. For using <code>ptah</code>, see the
 <a href="../README.md">README</a>; for the decisions behind it, the <a href="adr/">ADRs</a>.</p>
 
@@ -72,6 +73,7 @@ runs, and why the parts are shaped the way they are. For using <code>ptah</code>
   <li><a href="#testing">Testing</a></li>
   <li><a href="#extending">Extending it</a></li>
   <li><a href="#ra">ra, for decision records</a></li>
+  <li><a href="#thoth">thoth, for the changelog</a></li>
 </ol>
 </nav>
 
@@ -355,13 +357,16 @@ a merge collision, comes from an <code>idPool</code>, which keeps it clear of ar
 (<a href="adr/0007-every-new-id-avoids-archived-ones.md">ADR 7</a>).</p>
 
 <h2 id="testing">12. Testing</h2>
-<p>Tests are end to end. <code>TestMain</code> builds the binary once; each test makes a
+<p>Tests are end to end. <code>TestMain</code> builds the binary once, through
+<code>internal/e2e</code>, which all three tools' tests share; each test makes a
 temporary project (and, for merge tests, a git repository), drives <code>ptah</code> as a user
 would, and checks output or file contents. Edits behind ptah's back, as a hand edit or merge
-would make them, go through <code>recset</code> directly. Go's coverage tool reports almost
-nothing because the code under test runs in a child process; the suite still exercises every
-command.</p>
-<pre><code>go test -count=1 ./...</code></pre>
+would make them, go through <code>recset</code> directly. <code>go test -cover</code> reports almost
+nothing, because the code under test runs in a child process. With <code>GOCOVERDIR</code>
+set, <code>e2e.Main</code> builds the binary for coverage, each run writes its counters
+there, and <code>go tool covdata</code> reports them.</p>
+<pre><code>go test -count=1 ./...
+GOCOVERDIR=/tmp/cov go test -count=1 ./cmd/... &amp;&amp; go tool covdata percent -i /tmp/cov</code></pre>
 <p>Needs GNU recutils and git on <code>PATH</code>; graphviz is optional (the graph test
 checks the DOT parses when <code>dot</code> is present).</p>
 
@@ -386,14 +391,14 @@ switches on relations. It is a code change by design
 <h2 id="ra">14. ra, for decision records</h2>
 <p><code>cmd/ra</code> is a second, smaller binary in the same module. It keeps
 <a href="https://adr.github.io/madr/">MADR</a> decision records, wherever the repository keeps them, and
-shares no code with ptah: the files are the whole database, and ra needs neither recutils nor
+never calls ptah: the files are the whole database, and ra needs neither recutils nor
 git. It lives here because it grew out of ptah and copies its agent pattern (a
 <code>prime</code>, an <code>onboard</code>, errors that name the fix), not because the two
 call each other.</p>
 <table>
 <thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
 <tbody>
-<tr><td><code>main.go</code></td><td>The command table, dispatch, and <code>new supersede amend renumber check</code>. <code>supersede</code> and <code>amend</code> share <code>follow</code>: write the new ADR, then point the old one's status at it.</td><td><code>commands</code>, <code>run</code></td></tr>
+<tr><td><code>main.go</code></td><td>The command table, run by <code>internal/cli</code>, and <code>new supersede amend renumber check</code>. <code>supersede</code> and <code>amend</code> share <code>follow</code>: write the new ADR, then point the old one's status at it.</td><td><code>tool</code></td></tr>
 <tr><td><code>adr.go</code></td><td>The <code>set</code> of ADRs: finding the ADR directory by walking up (an <code>.adr-dir</code> file, adr-tools' convention, else one of the usual paths, refusing to pick between two), reading each file's frontmatter status and title, resolving what the user typed to one file, writing new ADRs and statuses, and <code>renumber</code>.</td><td><code>openSet</code>, <code>parse</code></td></tr>
 <tr><td><code>check.go</code></td><td><code>ra check</code>: unknown statuses, supersede and amend links to missing or rejected ADRs, supersede cycles, numbers two ADRs share.</td><td><code>check</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ra prime</code> and <code>ra onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
@@ -418,6 +423,53 @@ stale one hides a decision; a title doesn't.</li>
 <li><strong>People accept.</strong> ra writes ADRs as proposed and changes an existing one only
 to mark it superseded or renumber it, always by writing a temporary file and renaming it into
 place. Accepting is a one-line edit a person makes.</li>
+</ul>
+
+<h2 id="thoth">15. thoth, for the changelog</h2>
+<p><code>cmd/thoth</code> is a third binary, calling neither of the others. With ra it shares
+three packages: <code>internal/cli</code>, which runs a flagless command table (dispatch, usage,
+<code>-h</code> as the first argument); <code>internal/frontmatter</code>, which reads the
+<code>key: value</code> lines of a markdown file's frontmatter, quotes stripped; and
+<code>internal/files</code>, whose <code>Write</code> replaces a file through a rename. It keeps
+<code>CHANGELOG.md</code> in <a href="https://keepachangelog.com/">Keep a Changelog</a> format
+without the merge conflict a hand-kept Unreleased section causes: each pending change is its
+own file under <code>changes/&lt;category&gt;/</code>, and <code>thoth release</code> collects
+them (<a href="adr/0010-record-each-changelog-entry-in-its-own-file.md">ADR 10</a>).</p>
+<pre><code>changes/
+  categories              one per line, in release order
+  added/bulk-import.md    ---
+                          bump: minor
+                          ---
+                          Bulk import from CSV.
+CHANGELOG.md</code></pre>
+<table>
+<thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
+<tbody>
+<tr><td><code>main.go</code></td><td>The command table, run by <code>internal/cli</code>, and <code>add ls release check</code>.</td><td><code>tool</code></td></tr>
+<tr><td><code>changes.go</code></td><td>The <code>project</code>: finding <code>changes/</code> at the repository root (walking up to <code>.git</code>, so another tool's <code>changes/</code> deeper down is left alone), reading <code>changes/categories</code> (Keep a Changelog's six when it's missing), loading each change's bump and text, and writing new ones.</td><td><code>openProject</code>, <code>load</code></td></tr>
+<tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, and <code>release</code>: render the section, insert it above the newest, then delete the change files.</td><td><code>parseChangelog</code>, <code>release</code></td></tr>
+<tr><td><code>version.go</code></td><td>Version arithmetic: the largest pending bump, the next version (Cargo-style before 1.0), and ordering.</td><td><code>nextVersion</code></td></tr>
+<tr><td><code>check.go</code></td><td><code>thoth check</code>: missing or unknown bumps, entries that would render badly, a hand-kept Unreleased section, repeated or misordered versions, released sections edited since their tag.</td><td><code>check</code></td></tr>
+<tr><td><code>agent.go</code></td><td><code>thoth prime</code> and <code>thoth onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
+<tr><td><code>thoth_test.go</code></td><td>End-to-end tests against the built binary, with change files and changelogs written behind thoth's back, and a real git repository and tag for the released-section check.</td><td><code>TestMain</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The directory is the category.</strong> Nothing in a change file names its
+category, so moving one is a rename. <code>changes/categories</code> declares which directories
+count and their order; a directory not listed that holds changes stops every command, since a
+release would leave its changes behind. Only <code>add</code> and <code>release</code> write the
+file when it's missing, so reading commands never dirty a fresh clone. Being committed, it also
+keeps <code>changes/</code> in git once a release empties every category.</li>
+<li><strong>The author picks the bump.</strong> Categories say what kind of change it was, not
+whether it breaks anything, so each change's frontmatter carries <code>bump:</code>, as in
+changesets. <code>release</code> without a version bumps the newest by the largest, and a major
+change renders as <strong>Breaking:</strong>, since grouping by category would otherwise hide it.</li>
+<li><strong>Released sections are history.</strong> <code>release</code> writes the new
+changelog before deleting any change, so a failure leaves the files to retry with, and the
+version check stops a retry from listing them twice. <code>check</code> reads
+<code>CHANGELOG.md</code> at the git tag named by each version and compares that section,
+ignoring Keep a Changelog's link lines, which a hand-kept file extends at every release.</li>
 </ul>
 
 </main>

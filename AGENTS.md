@@ -1,7 +1,9 @@
 # AGENTS.md
 
-perankh holds two tools that share no code: ptah (`cmd/ptah`), a task tracker
-over a GNU recutils file, and ra (`cmd/ra`), for MADR decision records.
+perankh holds three tools: ptah (`cmd/ptah`), a task tracker over a GNU
+recutils file, ra (`cmd/ra`), for MADR decision records, and thoth
+(`cmd/thoth`), for the changelog. None calls another; code they have in
+common lives in `internal/`, one package per concern.
 Read [`docs/architecture.html`](docs/architecture.html) for how the code is
 laid out, and [`docs/adr/`](docs/adr/) for why.
 
@@ -11,7 +13,8 @@ laid out, and [`docs/adr/`](docs/adr/) for why.
   Unix-like systems only.
 - Test: `go test -count=1 ./...`. `-count=1` because the tests shell out to
   recutils and git, which Go's test cache doesn't track.
-- Build: `go build -o /tmp/ptah ./cmd/ptah` and `go build -o /tmp/ra ./cmd/ra`.
+- Build: `go build -o /tmp/ptah ./cmd/ptah`, `go build -o /tmp/ra ./cmd/ra`
+  and `go build -o /tmp/thoth ./cmd/thoth`.
   A bare `go build ./...` writes binaries into the repository root; don't
   leave them there.
 - Lint: `golangci-lint run` (v2; config in `.golangci.yml`). It runs
@@ -19,11 +22,19 @@ laid out, and [`docs/adr/`](docs/adr/) for why.
 
 ## Tests
 
-Tests are end to end: `TestMain` builds the binary, and each test drives it
-in a temporary project. Add new tests the same way, not as unit tests of
-internal functions. To simulate a hand edit or a git merge, change
+Tests are end to end: `TestMain` builds the binary with `e2e.Main`, and
+each test drives it in a temporary project through `internal/e2e`'s
+helpers. Add new tests the same way, not as unit tests of internal
+functions. To simulate a hand edit or a git merge, change
 `tasks.rec` behind ptah's back with the `recset` helper. Merge tests build a
 real git repository with `gitRepo`.
+
+The packages under `internal/` are the exception: their exported functions
+are their whole interface, so their own tests call them directly, and keep
+`go test -cover ./internal/...` at 100%. The tools' tests can't count
+toward it, since the code runs in a child process. To see what they do
+cover, run them with `GOCOVERDIR=/tmp/cov` and read the result with
+`go tool covdata percent -i /tmp/cov`.
 
 ## Rules that aren't obvious from the code
 
@@ -41,9 +52,12 @@ real git repository with `gitRepo`.
   without one, and `rm -r` cancels when stdin gives no answer.
 - Accepted ADRs are immutable. A changed decision gets a new ADR, and the
   old one's status line points at it.
-- ra changes an existing ADR only through `writeFile`, which renames into
+- ra changes an existing ADR only through `files.Write`, which renames into
   place, and only its status line or links to a renumbered file. The prose
   is the user's.
+- thoth writes `CHANGELOG.md` only through `files.Write`, and only to add a
+  release's section above the others. A released section is never
+  rewritten: `check` compares it against its git tag.
 
 ## Text that explains ptah
 
@@ -72,10 +86,11 @@ touches:
 - **`README.md`** (the usage block and any section the change affects) and
   **`docs/architecture.html`** (the file map, command table and flows).
 
-The same holds for ra: its `commands` table, error messages, `ra prime`'s
-guidance and `ra onboard`'s steps, all in `cmd/ra`.
+The same holds for ra and thoth: each one's command table (`tool` in
+`main.go`), error messages, `prime` guidance and `onboard` steps, all in
+its own `cmd/` directory.
 
 Check what an agent would see: run `/tmp/ptah`, `/tmp/ptah <command> -h` and
 `/tmp/ptah prime` in a scratch project and read the output cold. Where it
 matters, assert the text in the end-to-end tests, as `TestPrime` does.
-For ra, the same with `/tmp/ra`.
+For ra and thoth, the same with `/tmp/ra` and `/tmp/thoth`.

@@ -6,6 +6,7 @@ with the code it describes:
 - **ptah** tracks tasks in a [GNU recutils](https://www.gnu.org/software/recutils/)
   file, `tasks.rec`.
 - **ra** manages architecture decision records (ADRs); see [Decisions](#decisions).
+- **thoth** keeps the changelog, one file per change; see [Changelog](#changelog).
 
 ## Install
 
@@ -15,6 +16,7 @@ systems only.
 ```sh
 go install ./cmd/ptah
 go install ./cmd/ra   # optional, for decision records
+go install ./cmd/thoth # optional, for the changelog
 ```
 
 ## Tasks
@@ -94,6 +96,35 @@ Each ADR's status is in its frontmatter: `proposed`, `accepted`,
 or `amended by` one or more such links. You accept an ADR by editing that
 line; ra never does. For agents, `ra onboard` and `ra prime` work as
 ptah's do.
+
+## Changelog
+
+`thoth` keeps `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com/)
+format without the merge conflicts: each change is its own file under
+`changes/<category>/`, and a release collects them. It works inside a git
+repository, with `changes/` at the root, and runs git only for `check`.
+
+```sh
+mkdir changes                            # once, at the repository root
+thoth add fixed patch Login no longer loops   # changes/fixed/login-no-longer-loops.md
+thoth add changed major Timeout is now 30s    # breaking: rendered as such
+thoth ls                                 # pending changes and the next version
+thoth release                            # bump the newest version; or release 1.0.0
+thoth check                              # malformed entries, edited released sections
+```
+
+- **Categories** are listed in `changes/categories`, one per line in
+  release order. The first `add` writes Keep a Changelog's six; edit it to
+  add your own.
+- **Bumps** are `major`, `minor` or `patch`, chosen per change. `release`
+  bumps the newest version by the largest. Before 1.0 each lands one level
+  lower, so 0.4.2 with a major change becomes 0.5.0; 1.0 is a version you
+  name.
+- **Released sections** are history. `check` compares each with
+  `CHANGELOG.md` at the git tag named by its version, and reports edits;
+  a correction goes in a new change.
+
+For agents, `thoth onboard` and `thoth prime` work as ptah's do.
 
 ## Design
 

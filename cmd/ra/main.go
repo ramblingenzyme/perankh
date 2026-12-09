@@ -7,72 +7,34 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
-	"text/tabwriter"
+
+	"perankh/internal/cli"
+	"perankh/internal/files"
 )
 
-type command struct {
-	name, args, summary string
-	run                 func(args []string, out io.Writer) error
+var tool = cli.Tool{
+	Name: "ra",
+	Commands: []cli.Command{
+		{Name: "new", Args: "title", Summary: "write a proposed ADR, print its path", Run: cmdNew},
+		{Name: "supersede", Args: "<adr> title", Summary: "write a proposed ADR that replaces an accepted one", Run: cmdSupersede},
+		{Name: "amend", Args: "<adr> title", Summary: "write a proposed ADR amending one, which still holds", Run: cmdAmend},
+		{Name: "renumber", Args: "<adr>", Summary: "move an ADR to the next free number, fixing links", Run: cmdRenumber},
+		{Name: "check", Args: "", Summary: "report bad statuses, broken links and shared numbers", Run: cmdCheck},
+		{Name: "prime", Args: "", Summary: "agent briefing: guidance and current decisions", Run: cmdPrime},
+		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ra in a repository", Run: cmdOnboard},
+	},
+	Footer: "<adr> is a file name like 0009-use-postgres, or its number if unique.",
 }
-
-var commands = []command{
-	{"new", "title", "write a proposed ADR, print its path", cmdNew},
-	{"supersede", "<adr> title", "write a proposed ADR that replaces an accepted one", cmdSupersede},
-	{"amend", "<adr> title", "write a proposed ADR amending one, which still holds", cmdAmend},
-	{"renumber", "<adr>", "move an ADR to the next free number, fixing links", cmdRenumber},
-	{"check", "", "report bad statuses, broken links and shared numbers", cmdCheck},
-	{"prime", "", "agent briefing: guidance and current decisions", cmdPrime},
-	{"onboard", "", "steps for an agent setting up ra in a repository", cmdOnboard},
-}
-
-// errUsage from a command makes run print that command's usage line.
-var errUsage = errors.New("usage")
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "ra:", err)
-		os.Exit(1)
-	}
-}
-
-func run(args []string, out io.Writer) error {
-	if len(args) == 0 {
-		return errors.New(usage())
-	}
-	i := slices.IndexFunc(commands, func(c command) bool { return c.name == args[0] })
-	if i < 0 {
-		return fmt.Errorf("unknown command %q\n%s", args[0], usage())
-	}
-	c := commands[i]
-	// ra has no flags, so without this "ra new -h" would write an ADR titled -h.
-	if slices.ContainsFunc(args[1:], func(a string) bool { return a == "-h" || a == "-help" || a == "--help" }) {
-		return fmt.Errorf("usage: ra %s\n%s", strings.TrimSpace(c.name+" "+c.args), c.summary)
-	}
-	err := c.run(args[1:], out)
-	if errors.Is(err, errUsage) {
-		return fmt.Errorf("usage: ra %s", strings.TrimSpace(c.name+" "+c.args))
-	}
-	return err
-}
-
-func usage() string {
-	var b strings.Builder
-	b.WriteString("usage: ra <command> [args]\n\n")
-	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	for _, c := range commands {
-		fmt.Fprintf(w, "  %s %s\t%s\n", c.name, c.args, c.summary)
-	}
-	w.Flush()
-	b.WriteString("\n<adr> is a file name like 0009-use-postgres, or its number if unique.")
-	return b.String()
+	os.Exit(tool.Main())
 }
 
 func cmdNew(args []string, out io.Writer) error {
 	title := strings.Join(args, " ")
 	if title == "" {
-		return errUsage
+		return cli.ErrUsage
 	}
 	set, err := openSet()
 	if err != nil {
@@ -82,7 +44,7 @@ func cmdNew(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(out, display(a.path))
+	fmt.Fprintln(out, files.Display(a.path))
 	return nil
 }
 
@@ -105,7 +67,7 @@ func cmdAmend(args []string, out io.Writer) error {
 // then gives that one the status the new ADR earns it.
 func follow(args []string, out io.Writer, verb, intro string, status func(old, a *adr) string) error {
 	if len(args) < 2 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	set, err := openSet()
 	if err != nil {
@@ -128,13 +90,13 @@ func follow(args []string, out io.Writer, verb, intro string, status func(old, a
 		os.Remove(a.path)
 		return err
 	}
-	fmt.Fprintln(out, display(a.path))
+	fmt.Fprintln(out, files.Display(a.path))
 	return nil
 }
 
 func cmdRenumber(args []string, out io.Writer) error {
 	if len(args) != 1 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	set, err := openSet()
 	if err != nil {
@@ -148,7 +110,7 @@ func cmdRenumber(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(out, display(a.path))
+	fmt.Fprintln(out, files.Display(a.path))
 	if len(prose) > 0 {
 		fmt.Fprintf(out, "\nThese lines mention the old number outside a link, so ra can't tell which ADR they mean. Check them by hand:\n")
 		for _, p := range prose {
@@ -160,7 +122,7 @@ func cmdRenumber(args []string, out io.Writer) error {
 
 func cmdCheck(args []string, out io.Writer) error {
 	if len(args) > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	set, err := openSet()
 	if err != nil {
@@ -171,15 +133,8 @@ func cmdCheck(args []string, out io.Writer) error {
 		fmt.Fprintln(out, p)
 	}
 	if len(problems) > 0 {
-		return errors.New(count(len(problems), "problem"))
+		return errors.New(cli.Count(len(problems), "problem"))
 	}
-	fmt.Fprintf(out, "%s, no problems\n", count(len(set.adrs), "ADR"))
+	fmt.Fprintf(out, "%s, no problems\n", cli.Count(len(set.adrs), "ADR"))
 	return nil
-}
-
-func count(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return fmt.Sprintf("%d %s", n, noun)
 }

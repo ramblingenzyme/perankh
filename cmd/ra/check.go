@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"perankh/internal/files"
 )
 
 // check lists what would mislead a reader: a status ra can't classify, a
@@ -12,7 +14,7 @@ import (
 func (s *set) check() []string {
 	var problems []string
 	report := func(a *adr, format string, args ...any) {
-		problems = append(problems, display(a.path)+": "+fmt.Sprintf(format, args...))
+		problems = append(problems, files.Display(a.path)+": "+fmt.Sprintf(format, args...))
 	}
 	for _, a := range s.adrs {
 		if a.title == "" {
@@ -71,7 +73,7 @@ func (s *set) checkTarget(a *adr, verb, name string, report func(*adr, string, .
 	target := s.byName(name)
 	switch {
 	case target == nil:
-		report(a, "%s by %s.md, which isn't in %s", verb, name, display(s.dir))
+		report(a, "%s by %s.md, which isn't in %s", verb, name, files.Display(s.dir))
 	case target.status == "rejected":
 		report(a, "%s by %s, which was rejected: point the status at the ADR that did, or set it back to accepted", verb, name)
 	}

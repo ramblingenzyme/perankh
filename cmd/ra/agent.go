@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"text/tabwriter"
+
+	"perankh/internal/cli"
+	"perankh/internal/files"
 )
 
 // cmdOnboard prints the steps to set a repository up with ra, for an agent
@@ -13,14 +16,14 @@ import (
 // something to mine from the code.
 func cmdOnboard(args []string, out io.Writer) error {
 	if len(args) > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	first := `Ask the user where ADRs should live, then create the directory at the
    repository root. For ra's default: mkdir -p ` + adrDirs[0] + `. For anywhere else,
    also write its path, relative to the root, into .adr-dir`
 	if dir, err := findDir(); err == nil {
 		first = fmt.Sprintf(`Skip: ADRs live in %s. Run ra check: ADRs written in another format
-   need a frontmatter status, so convert them with the user's agreement`, display(dir))
+   need a frontmatter status, so convert them with the user's agreement`, files.Display(dir))
 	}
 	fmt.Fprintf(out, `# Setting up ra in this repository
 
@@ -53,7 +56,7 @@ without knowing.
 // safe where a stale path list would hide a decision.
 func cmdPrime(args []string, out io.Writer) error {
 	if len(args) > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	s, err := openSet()
 	if err != nil {
@@ -77,7 +80,7 @@ Each ADR records an architectural decision and why it was made.
 	n := 0
 	for _, a := range s.adrs {
 		if a.inForce() {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", display(a.path), a.title, a.status)
+			fmt.Fprintf(w, "%s\t%s\t%s\n", files.Display(a.path), a.title, a.status)
 			n++
 		}
 	}

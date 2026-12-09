@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"perankh/internal/files"
+	"perankh/internal/frontmatter"
 )
 
 // adrDirs are where repositories usually keep ADRs, ra's default first:
@@ -76,19 +79,19 @@ func findDir() (string, error) {
 		if b, err := os.ReadFile(marker); err == nil {
 			named := strings.TrimSpace(string(b))
 			if named == "" {
-				return "", fmt.Errorf("%s is empty; write the ADR directory's path into it, relative to the file", display(marker))
+				return "", fmt.Errorf("%s is empty; write the ADR directory's path into it, relative to the file", files.Display(marker))
 			}
 			if !filepath.IsAbs(named) {
 				named = filepath.Join(dir, named)
 			}
-			if !isDir(named) {
-				return "", fmt.Errorf("%s names %s, which isn't a directory; create it, or correct the path", display(marker), display(named))
+			if !files.IsDir(named) {
+				return "", fmt.Errorf("%s names %s, which isn't a directory; create it, or correct the path", files.Display(marker), files.Display(named))
 			}
 			return named, nil
 		}
 		var found []string
 		for _, d := range adrDirs {
-			if isDir(filepath.Join(dir, d)) {
+			if files.IsDir(filepath.Join(dir, d)) {
 				found = append(found, filepath.Join(dir, d))
 			}
 		}
@@ -98,9 +101,9 @@ func findDir() (string, error) {
 			return found[0], nil
 		default:
 			for i := range found {
-				found[i] = display(found[i])
+				found[i] = files.Display(found[i])
 			}
-			return "", fmt.Errorf("found %s; write the one that holds ADRs into %s", strings.Join(found, " and "), display(marker))
+			return "", fmt.Errorf("found %s; write the one that holds ADRs into %s", strings.Join(found, " and "), files.Display(marker))
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -108,11 +111,6 @@ func findDir() (string, error) {
 		}
 		dir = parent
 	}
-}
-
-func isDir(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.IsDir()
 }
 
 func loadSet(dir string) (*set, error) {
@@ -141,13 +139,8 @@ func loadSet(dir string) (*set, error) {
 
 func (a *adr) parse(content string) {
 	a.content = content
-	front, body := splitFrontmatter(content)
-	a.status = ""
-	for line := range strings.Lines(front) {
-		if v, ok := strings.CutPrefix(line, "status:"); ok {
-			a.status = unquote(strings.TrimSpace(v))
-		}
-	}
+	front, body := frontmatter.Split(content)
+	a.status, _ = frontmatter.Get(front, "status")
 	a.title = ""
 	for line := range strings.Lines(body) {
 		if t, ok := strings.CutPrefix(line, "# "); ok {
@@ -155,28 +148,6 @@ func (a *adr) parse(content string) {
 			break
 		}
 	}
-}
-
-// splitFrontmatter returns the lines between the opening and closing "---",
-// and what follows. Only status is read, so frontmatter is scanned line by
-// line rather than parsed as YAML: nested values in other keys pass through.
-func splitFrontmatter(content string) (front, body string) {
-	rest, ok := strings.CutPrefix(content, "---\n")
-	if !ok {
-		return "", content
-	}
-	end := strings.Index(rest, "\n---\n")
-	if end < 0 {
-		return "", content
-	}
-	return rest[:end+1], rest[end+len("\n---\n"):]
-}
-
-func unquote(v string) string {
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-		return v[1 : len(v)-1]
-	}
-	return v
 }
 
 func (a *adr) link() string {
@@ -210,7 +181,7 @@ func (a *adr) replacement() (string, bool) {
 }
 
 func (a *adr) setStatus(status string) error {
-	front, body := splitFrontmatter(a.content)
+	front, body := frontmatter.Split(a.content)
 	var b strings.Builder
 	found := false
 	for line := range strings.Lines(front) {
@@ -227,32 +198,11 @@ func (a *adr) setStatus(status string) error {
 }
 
 func (a *adr) write(content string) error {
-	if err := writeFile(a.path, content); err != nil {
+	if err := files.Write(a.path, content); err != nil {
 		return err
 	}
 	a.parse(content)
 	return nil
-}
-
-// writeFile replaces path through a rename, so a failed write leaves the old
-// file whole rather than truncated.
-func writeFile(path, content string) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".ra-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(content); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 // resolve accepts what a person would type: 0009-use-postgres, with or
@@ -266,7 +216,7 @@ func (s *set) resolve(ref string) (*adr, error) {
 	}
 	n, err := strconv.Atoi(name)
 	if err != nil {
-		return nil, fmt.Errorf("no ADR %q in %s; name one like 0009-use-postgres, or by number", ref, display(s.dir))
+		return nil, fmt.Errorf("no ADR %q in %s; name one like 0009-use-postgres, or by number", ref, files.Display(s.dir))
 	}
 	var matches []string
 	var found *adr
@@ -278,7 +228,7 @@ func (s *set) resolve(ref string) (*adr, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("no ADR numbered %d in %s", n, display(s.dir))
+		return nil, fmt.Errorf("no ADR numbered %d in %s", n, files.Display(s.dir))
 	case 1:
 		return found, nil
 	}
@@ -318,7 +268,7 @@ func (s *set) create(title, context string) (*adr, error) {
 	content := strings.NewReplacer("{date}", time.Now().Format(time.DateOnly), "{title}", title, "{context}\n\n", context).Replace(template)
 	f, err := os.OpenFile(a.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("%s already exists", display(a.path))
+		return nil, fmt.Errorf("%s already exists", files.Display(a.path))
 	}
 	if err != nil {
 		return nil, err
@@ -392,7 +342,7 @@ func (s *set) renumber(a *adr, n int) (prose []string, err error) {
 
 	newPath := filepath.Join(s.dir, newName+".md")
 	if _, err := os.Stat(newPath); err == nil {
-		return nil, fmt.Errorf("%s already exists", display(newPath))
+		return nil, fmt.Errorf("%s already exists", files.Display(newPath))
 	}
 	if err := os.Rename(a.path, newPath); err != nil {
 		return nil, err
@@ -405,24 +355,11 @@ func (s *set) renumber(a *adr, n int) (prose []string, err error) {
 		for line := range strings.Lines(other.content) {
 			i++
 			if mention.MatchString(anyLink.ReplaceAllString(line, "")) {
-				prose = append(prose, fmt.Sprintf("%s:%d: %s", display(other.path), i, strings.TrimSpace(line)))
+				prose = append(prose, fmt.Sprintf("%s:%d: %s", files.Display(other.path), i, strings.TrimSpace(line)))
 			}
 		}
 	}
 	return prose, nil
-}
-
-// display shortens path to one relative to the working directory, which is
-// what a person or agent will type back.
-func display(path string) string {
-	wd, err := os.Getwd()
-	if err != nil {
-		return path
-	}
-	if rel, err := filepath.Rel(wd, path); err == nil {
-		return rel
-	}
-	return path
 }
 
 func quoteStatus(status string) string {

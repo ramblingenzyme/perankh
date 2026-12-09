@@ -10,39 +10,24 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"perankh/internal/e2e"
 )
 
 var ptahBin string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "ptah-test")
-	if err != nil {
-		panic(err)
-	}
-	ptahBin = filepath.Join(dir, "ptah")
-	if out, err := exec.Command("go", "build", "-o", ptahBin, ".").CombinedOutput(); err != nil {
-		panic(string(out))
-	}
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(e2e.Main(m, "ptah", &ptahBin))
 }
 
 func ptah(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
-	c := exec.Command(ptahBin, args...)
-	c.Dir = dir
-	out, err := c.CombinedOutput()
-	return string(out), err
+	return e2e.Run(t, ptahBin, dir, args...)
 }
 
 func mustPtah(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := ptah(t, dir, args...)
-	if err != nil {
-		t.Fatalf("ptah %v: %v\n%s", args, err, out)
-	}
-	return out
+	return e2e.MustRun(t, ptahBin, dir, args...)
 }
 
 func addTask(t *testing.T, dir string, args ...string) string {
@@ -466,17 +451,7 @@ func TestRmRecursive(t *testing.T) {
 func gitRepo(t *testing.T, dir string) func(args ...string) error {
 	t.Helper()
 	return func(args ...string) error {
-		t.Helper()
-		c := exec.Command("git", args...)
-		c.Dir = dir
-		c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-		out, err := c.CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("git %v: %w\n%s", args, err, out)
-		}
-		return nil
+		return e2e.Git(dir, args...)
 	}
 }
 
@@ -1487,9 +1462,7 @@ func TestArchiveRefusesConflictingCopy(t *testing.T) {
 
 func fileText(t *testing.T, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(path)
-	must(t, err)
-	return string(data)
+	return e2e.Read(t, path)
 }
 
 func TestArchiveByID(t *testing.T) {

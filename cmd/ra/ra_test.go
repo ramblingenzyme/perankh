@@ -2,10 +2,11 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"perankh/internal/e2e"
 )
 
 var raBin string
@@ -14,34 +15,17 @@ var raBin string
 const testDir = "docs/adr"
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "ra-test")
-	if err != nil {
-		panic(err)
-	}
-	raBin = filepath.Join(dir, "ra")
-	if out, err := exec.Command("go", "build", "-o", raBin, ".").CombinedOutput(); err != nil {
-		panic(string(out))
-	}
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(e2e.Main(m, "ra", &raBin))
 }
 
 func ra(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
-	c := exec.Command(raBin, args...)
-	c.Dir = dir
-	out, err := c.CombinedOutput()
-	return string(out), err
+	return e2e.Run(t, raBin, dir, args...)
 }
 
 func mustRA(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := ra(t, dir, args...)
-	if err != nil {
-		t.Fatalf("ra %v: %v\n%s", args, err, out)
-	}
-	return out
+	return e2e.MustRun(t, raBin, dir, args...)
 }
 
 // project returns a directory with an empty docs/adr.
@@ -56,19 +40,13 @@ func project(t *testing.T) string {
 
 func read(t *testing.T, dir, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, testDir, name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return e2e.Read(t, filepath.Join(dir, testDir, name))
 }
 
 // write puts an ADR in place behind ra's back, as a hand edit or merge would.
 func write(t *testing.T, dir, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, testDir, name), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	e2e.Write(t, filepath.Join(dir, testDir, name), content)
 }
 
 func accept(t *testing.T, dir, name string) {
@@ -303,6 +281,9 @@ func TestHelpWritesNothing(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, testDir)); len(entries) > 0 {
 		t.Errorf("new -h wrote %s", entries[0].Name())
+	}
+	if out := mustRA(t, dir, "new", "Drop", "the", "-h", "flag"); !strings.Contains(out, "0001-drop-the-h-flag.md") {
+		t.Errorf("a title mentioning -h should still write an ADR, got:\n%s", out)
 	}
 }
 

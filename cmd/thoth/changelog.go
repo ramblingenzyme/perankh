@@ -1,0 +1,197 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"perankh/internal/files"
+)
+
+const newChangelog = "# Changelog\n"
+
+var (
+	// unreleased matches the section a hand-kept changelog collects changes
+	// in. thoth's unreleased changes live in changes/ instead.
+	unreleased = regexp.MustCompile(`(?i)^## \[?unreleased\]?\s*$`)
+	// released also matches release-please's headings, which link the
+	// version: ## [1.2.0](https://…) (2026-01-01).
+	released = regexp.MustCompile(`^## \[?([^\]\s(]+)\]?(\(|\s|$)`)
+)
+
+// changelog is CHANGELOG.md split into lines, each keeping its newline, with
+// the line number of each release heading, newest first.
+type changelog struct {
+	path       string
+	lines      []string
+	releases   []release
+	unreleased int // line of a hand-kept Unreleased heading; 0 if none
+}
+
+type release struct {
+	version string
+	line    int
+}
+
+func (p *project) changelog() string {
+	return filepath.Join(p.root, "CHANGELOG.md")
+}
+
+func (p *project) readChangelog() (*changelog, error) {
+	b, err := os.ReadFile(p.changelog())
+	if errors.Is(err, fs.ErrNotExist) {
+		b, err = []byte(newChangelog), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseChangelog(p.changelog(), string(b)), nil
+}
+
+func parseChangelog(path, content string) *changelog {
+	c := &changelog{path: path, lines: strings.SplitAfter(content, "\n")}
+	for i, line := range c.lines {
+		if unreleased.MatchString(line) {
+			c.unreleased = i + 1
+		} else if m := released.FindStringSubmatch(line); m != nil {
+			c.releases = append(c.releases, release{m[1], i + 1})
+		}
+	}
+	return c
+}
+
+// linkDefinition matches Keep a Changelog's version links at the foot of
+// the file, which a hand-kept changelog extends at every release.
+var linkDefinition = regexp.MustCompile(`^\[[^\]]+\]:\s`)
+
+// body returns the text of the i'th release's section, from its heading to
+// the next release's, without link definitions or trailing blank lines.
+func (c *changelog) body(i int) string {
+	end := len(c.lines)
+	if i+1 < len(c.releases) {
+		end = c.releases[i+1].line - 1
+	}
+	var b strings.Builder
+	for _, line := range c.lines[c.releases[i].line-1 : end] {
+		if !linkDefinition.MatchString(line) {
+			b.WriteString(line)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func (c *changelog) unreleasedProblem() string {
+	return fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> text, then delete the section", files.Display(c.path), c.unreleased)
+}
+
+// find returns the index in releases of version, taking v1.0 and 1.0 as
+// the same.
+func (c *changelog) find(version string) (int, bool) {
+	for i, r := range c.releases {
+		if strings.TrimPrefix(r.version, "v") == strings.TrimPrefix(version, "v") {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// release writes every unreleased change into a new section at the top of
+// CHANGELOG.md, then deletes the change files, and returns the version it
+// released. Without a version, it bumps the newest release by the largest
+// bump a change asks for. The changelog is written first: if a delete
+// fails, the files left over show up in thoth ls, and the version check
+// stops a second release from listing them twice.
+func (p *project) release(version string) (string, error) {
+	if len(p.changes) == 0 {
+		return "", errors.New("no unreleased changes to release; record one with thoth add <category> <bump> text")
+	}
+	if problems := p.changeProblems(); len(problems) > 0 {
+		return "", fmt.Errorf("fix these changes first:\n  %s", strings.Join(problems, "\n  "))
+	}
+	c, err := p.readChangelog()
+	if err != nil {
+		return "", err
+	}
+	if c.unreleased > 0 {
+		return "", errors.New(c.unreleasedProblem())
+	}
+	if version == "" {
+		if len(c.releases) == 0 {
+			return "", fmt.Errorf("%s has no release to bump from; name the first version, like thoth release 0.1.0", files.Display(c.path))
+		}
+		if version, err = nextVersion(c.releases[0].version, p.pending()); err != nil {
+			return "", err
+		}
+	}
+	if _, ok := numbers(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
+		return "", fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
+	}
+	if i, ok := c.find(version); ok {
+		return "", fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
+	}
+	if len(c.releases) > 0 && older(version, c.releases[0].version) {
+		return "", fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
+	}
+	if err := p.declare(); err != nil {
+		return "", err
+	}
+	section := p.section(version, time.Now().Format(time.DateOnly))
+	var content string
+	if len(c.releases) == 0 {
+		content = strings.TrimRight(strings.Join(c.lines, ""), "\n") + "\n\n" + section
+	} else {
+		at := c.releases[0].line - 1
+		content = strings.Join(c.lines[:at], "") + section + "\n" + strings.Join(c.lines[at:], "")
+	}
+	if err := files.Write(c.path, content); err != nil {
+		return "", err
+	}
+	var left []string
+	for _, c := range p.changes {
+		if err := os.Remove(c.path); err != nil {
+			left = append(left, files.Display(c.path))
+		}
+	}
+	if len(left) > 0 {
+		return "", fmt.Errorf("released %s, but couldn't delete these changes; delete them by hand:\n  %s", version, strings.Join(left, "\n  "))
+	}
+	return version, nil
+}
+
+// section renders the release in Keep a Changelog's format. Grouping by
+// category hides which changes break things, so a major bump says so.
+func (p *project) section(version, date string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## [%s] - %s\n", version, date)
+	category := ""
+	for _, c := range p.changes {
+		if c.category != category {
+			category = c.category
+			fmt.Fprintf(&b, "\n### %s\n\n", heading(category))
+		}
+		for i, line := range strings.Split(c.text, "\n") {
+			switch {
+			case i == 0 && c.bump == "major":
+				b.WriteString("- **Breaking:** " + line)
+			case i == 0:
+				b.WriteString("- " + line)
+			case line != "":
+				b.WriteString("  " + line)
+			}
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func heading(category string) string {
+	r, n := utf8.DecodeRuneInString(category)
+	return string(unicode.ToUpper(r)) + category[n:]
+}
