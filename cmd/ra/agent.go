@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"text/tabwriter"
 
 	"perankh/internal/cli"
@@ -49,6 +50,10 @@ without knowing.
 	return nil
 }
 
+// mdLink matches a markdown link, to show only its label: the number in
+// ADR-0006 already finds the file, and prime is read on every session start.
+var mdLink = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+
 // cmdPrime prints the agent guidance and one line per decision in force. It
 // is the one place the guidance is written down, so a SessionStart hook or
 // a line in AGENTS.md points at it instead of copying it. Titles stand in
@@ -74,13 +79,13 @@ Each ADR records an architectural decision and why it was made.
 - An amended ADR is incomplete without the ADRs its status links to: read them together
 - Superseded, rejected and deprecated ADRs are history and left out below; ra lists every command
 
-# Decisions in force or proposed
 `)
+	fmt.Fprintf(out, "# Decisions in force or proposed, in %s\n", files.Display(s.dir))
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	n := 0
 	for _, a := range s.adrs {
 		if a.inForce() {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", files.Display(a.path), a.title, a.status)
+			fmt.Fprintf(w, "%s\t%s\t%s\n", a.digits, a.title, mdLink.ReplaceAllString(a.status, "$1"))
 			n++
 		}
 	}

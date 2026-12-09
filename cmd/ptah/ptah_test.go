@@ -1550,6 +1550,36 @@ func TestPrime(t *testing.T) {
 	}
 }
 
+// prime runs every session, so it caps what it shows: the most urgent
+// started tasks, each with its description's first line and latest notes.
+func TestPrimeCaps(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	busy := addTask(t, dir, "-P", "P0", "-d", "first line\nsecond line", "busy")
+	mustPtah(t, dir, "start", busy)
+	for _, n := range []string{"note one", "note two", "note three", "note four"} {
+		mustPtah(t, dir, "note", busy, n)
+	}
+	for range primeTasks - 1 {
+		mustPtah(t, dir, "start", addTask(t, dir, "-P", "P1", "routine"))
+	}
+	lowest := addTask(t, dir, "-P", "P4", "lowest")
+	mustPtah(t, dir, "start", lowest)
+	goal := addTask(t, dir, "-b", lowest, "lowest's goal")
+
+	out := mustPtah(t, dir, "prime")
+	for _, w := range []string{"first line", "note two", "note four", "(more: ptah show " + busy + ")", "(1 more in progress: ptah ls)"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("prime lacks %q:\n%s", w, out)
+		}
+	}
+	for _, w := range []string{"second line", "note one", lowest, goal} {
+		if strings.Contains(out, w) {
+			t.Errorf("prime shows %q, past its caps:\n%s", w, out)
+		}
+	}
+}
+
 func TestOnboard(t *testing.T) {
 	dir := t.TempDir()
 	if out := mustPtah(t, dir, "onboard"); !strings.Contains(out, "ptah init") || !strings.Contains(out, `"command": "ptah prime"`) || !strings.Contains(out, "tasks-archive.rec") || !strings.Contains(out, "Ask the user what they're working towards") {

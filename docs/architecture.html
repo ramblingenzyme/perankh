@@ -335,8 +335,9 @@ working through the backlog on their own. Agent support is three things:</p>
 change tasks without an editor; <code>edit</code> refuses without a terminal unless
 <code>PTAH_EDIT_NO_TTY</code> is set; <code>rm -r</code> cancels when nobody answers.</li>
 <li><strong><code>ptah prime</code></strong> prints where things stand: guidance on keeping the
-structure in step (written from the schema's own status names), the work in progress (a line
-each, with its description and notes; <code>ptah show</code> has the rest), and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
+structure in step (written from the schema's own status names), the work in progress (the
+five most urgent started tasks, a line each with its description's first line and last three
+notes; <code>ptah show</code> has the rest), and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
 <code>ptah tree</code>. Context, not a queue: it shows no ready list. It is the one place the
 agent guidance is written down; a SessionStart hook or one line in <code>AGENTS.md</code>
 points at it.</li>

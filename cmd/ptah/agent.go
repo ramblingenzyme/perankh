@@ -61,12 +61,16 @@ func cmdPrime(d *db, args []string, out io.Writer) error {
 		return t.status() == d.statuses[0] || d.isClosed(t.status())
 	})
 	d.sortByStatusPriority(started)
+	shown := started[:min(len(started), primeTasks)]
 	fmt.Fprintln(out, "\n# In progress, with notes (ptah show <id> for the rest)")
 	if len(started) == 0 {
 		fmt.Fprintln(out, "(none)")
 	}
-	for _, t := range started {
+	for _, t := range shown {
 		d.printBrief(out, t)
+	}
+	if hidden := len(started) - len(shown); hidden > 0 {
+		fmt.Fprintf(out, "(%d more in progress: ptah ls)\n", hidden)
 	}
 
 	fmt.Fprintln(out, "\n# Where current work fits (ptah tree shows every goal)")
@@ -77,7 +81,7 @@ func cmdPrime(d *db, args []string, out io.Writer) error {
 	tp := d.newTreePrinter(out, d.visible(false))
 	tp.ready = nil // context, not suggestions: ptah tree marks what's ready
 	var goals []record
-	for _, t := range started {
+	for _, t := range shown {
 		gs := tp.goals(t)
 		if len(gs) == 0 { // only reachable through a cycle: show the task itself
 			gs = []record{t}
@@ -138,14 +142,29 @@ func (d *db) workflow() string {
 	return b.String()
 }
 
-// printBrief writes a task as one line, then its description and notes
-// indented: what a session needs to resume it, without the fields ptah
-// show has.
+// prime runs at every session start, so it shows the work at hand, not all
+// of it: the most urgent started tasks, each with its description's first
+// line and latest notes. Three notes reach back past the last session's
+// end; five tasks is more than one person juggles at once.
+const (
+	primeTasks = 5
+	primeNotes = 3
+)
+
+// printBrief writes a task as one line, then its description's first line
+// and latest notes indented: what a session needs to resume it, pointing at
+// ptah show for the rest.
 func (d *db) printBrief(out io.Writer, t record) {
 	fmt.Fprintf(out, "%s  %s\n", t.title(), d.meta(t))
-	for _, l := range slices.Concat(strings.Split(t.description(), "\n"), t.notes()) {
+	desc, rest, _ := strings.Cut(t.description(), "\n")
+	notes := t.notes()
+	recent := notes[max(0, len(notes)-primeNotes):]
+	for _, l := range slices.Concat([]string{desc}, recent) {
 		if l != "" {
 			fmt.Fprintln(out, "  "+l)
 		}
+	}
+	if rest != "" || len(recent) < len(notes) {
+		fmt.Fprintf(out, "  (more: ptah show %s)\n", t.id())
 	}
 }
