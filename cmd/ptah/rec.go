@@ -425,7 +425,7 @@ func (d *db) unlinkSteps(gone func(id string) bool) []step {
 
 func tool(name string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
-	c := exec.Command(name, args...) //nolint:gosec // no shell: args reach recutils and git as argv
+	c := exec.Command(name, args...)
 	c.Stdout, c.Stderr = &stdout, &stderr
 	if err := c.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())

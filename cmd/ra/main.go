@@ -19,11 +19,11 @@ type command struct {
 
 var commands = []command{
 	{"new", "title", "write a proposed ADR, print its path", cmdNew},
-	{"supersede", "<adr> title", "write a proposed ADR replacing an accepted or amended one, and mark the old one superseded", cmdSupersede},
-	{"amend", "<adr> title", "write a proposed ADR that changes part of an accepted or amended one, which stays in force; its status lists the amendments", cmdAmend},
-	{"renumber", "<adr>", "move an ADR to the next free number, rewriting links to it; for two ADRs sharing a number after a merge", cmdRenumber},
-	{"check", "", "report bad statuses, broken supersede links and shared numbers", cmdCheck},
-	{"prime", "", "guidance for agents, and the decisions in force", cmdPrime},
+	{"supersede", "<adr> title", "write a proposed ADR that replaces an accepted one", cmdSupersede},
+	{"amend", "<adr> title", "write a proposed ADR amending one, which still holds", cmdAmend},
+	{"renumber", "<adr>", "move an ADR to the next free number, fixing links", cmdRenumber},
+	{"check", "", "report bad statuses, broken links and shared numbers", cmdCheck},
+	{"prime", "", "agent briefing: guidance and current decisions", cmdPrime},
 	{"onboard", "", "steps for an agent setting up ra in a repository", cmdOnboard},
 }
 
@@ -65,7 +65,7 @@ func usage() string {
 		fmt.Fprintf(w, "  %s %s\t%s\n", c.name, c.args, c.summary)
 	}
 	w.Flush()
-	b.WriteString("\n<adr> is a file name like 0009-use-postgres, or its number when no other ADR shares it.")
+	b.WriteString("\n<adr> is a file name like 0009-use-postgres, or its number if unique.")
 	return b.String()
 }
 
@@ -171,8 +171,15 @@ func cmdCheck(args []string, out io.Writer) error {
 		fmt.Fprintln(out, p)
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("%d problems", len(problems))
+		return errors.New(count(len(problems), "problem"))
 	}
-	fmt.Fprintf(out, "%d ADRs, no problems\n", len(set.adrs))
+	fmt.Fprintf(out, "%s, no problems\n", count(len(set.adrs), "ADR"))
 	return nil
+}
+
+func count(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
 }

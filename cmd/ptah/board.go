@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,10 +19,10 @@ const (
 )
 
 func cmdBoard(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("board", flag.ExitOnError)
+	fl := newFlags("board")
 	all := fl.Bool("a", false, fmt.Sprintf("show every closed task, not just the latest %d", closedShown))
 	width := fl.Int("w", 0, "board width (default: terminal width)")
-	f := filterFlags(fl)
+	f := filterFlags(fl, d)
 	fl.Parse(args)
 	if fl.NArg() > 0 {
 		return errUsage

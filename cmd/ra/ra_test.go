@@ -105,7 +105,14 @@ func TestNew(t *testing.T) {
 	if out, err := ra(t, dir, "new", "?!"); err == nil {
 		t.Errorf("new with a title that can't name a file succeeded:\n%s", out)
 	}
-	mustRA(t, dir, "check")
+	if out := mustRA(t, dir, "check"); out != "2 ADRs, no problems\n" {
+		t.Errorf("check:\n%s", out)
+	}
+	one := project(t)
+	mustRA(t, one, "new", "Only")
+	if out := mustRA(t, one, "check"); out != "1 ADR, no problems\n" {
+		t.Errorf("check with one ADR:\n%s", out)
+	}
 }
 
 func TestSupersede(t *testing.T) {
@@ -247,7 +254,7 @@ func TestPrime(t *testing.T) {
 	write(t, dir, "0006-cache-ttl.md", "---\nstatus: accepted\n---\n# Cache TTL\n")
 
 	out := mustRA(t, dir, "prime")
-	guide, inForce, ok := strings.Cut(out, "# Decisions in force")
+	guide, inForce, ok := strings.Cut(out, "# Decisions in force or proposed")
 	if !ok {
 		t.Fatalf("prime layout:\n%s", out)
 	}
@@ -269,7 +276,7 @@ func TestPrime(t *testing.T) {
 		}
 	}
 
-	if out := mustRA(t, project(t), "prime"); !strings.HasSuffix(out, "# Decisions in force\n(none)\n") {
+	if out := mustRA(t, project(t), "prime"); !strings.HasSuffix(out, "# Decisions in force or proposed\n(none)\n") {
 		t.Errorf("prime with no ADRs:\n%s", out)
 	}
 }

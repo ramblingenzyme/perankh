@@ -540,7 +540,9 @@ func TestFixMergesByRecord(t *testing.T) {
 	if out := mustPtah(t, dir, "fix", "-write"); !strings.Contains(out, "unlink "+a+" BlockedBy zzzz") {
 		t.Errorf("fix -write didn't unlink:\n%s", out)
 	}
-	mustPtah(t, dir, "fix")
+	if out := mustPtah(t, dir, "fix"); out != "no problems\n" {
+		t.Errorf("fix after repair:\n%s", out)
+	}
 }
 
 func TestFixMergeConflictsAndCollisions(t *testing.T) {
@@ -628,6 +630,94 @@ func TestFixMergeConflictsAndCollisions(t *testing.T) {
 	}
 	if out := mustPtah(t, dir, "show", waiter); !strings.Contains(out, "Blocked by:\n"+renamed[1]) {
 		t.Errorf("theirs' reference didn't follow the rename:\n%s", out)
+	}
+}
+
+// A task one side deleted and the other changed is kept, in markers, for a
+// person to decide: dropping it would lose the change, keeping it silently
+// would undo the delete.
+func TestFixMergeDeleteVersusChange(t *testing.T) {
+	dir := t.TempDir()
+	git := gitRepo(t, dir)
+	path := filepath.Join(dir, dbFile)
+
+	must(t, git("init", "-q", "-b", "main"))
+	mustPtah(t, dir, "init")
+	a, b := addTask(t, dir, "a"), addTask(t, dir, "b")
+	must(t, git("add", "."))
+	must(t, git("commit", "-qm", "base"))
+
+	must(t, git("checkout", "-qb", "theirs"))
+	mustPtah(t, dir, "rm", a)
+	mustPtah(t, dir, "set", b, "b theirs")
+	must(t, git("commit", "-qam", "theirs"))
+
+	must(t, git("checkout", "-q", "main"))
+	mustPtah(t, dir, "set", a, "a ours")
+	mustPtah(t, dir, "rm", b)
+	must(t, git("commit", "-qam", "ours"))
+
+	if git("merge", "-q", "theirs") == nil {
+		t.Fatal("merge succeeded as text; the test needs a line conflict")
+	}
+	out, err := ptah(t, dir, "fix", "-write")
+	if err == nil || !strings.Contains(out, a+" (changed here, deleted on theirs)") || !strings.Contains(out, b+" (deleted here, changed on theirs)") {
+		t.Fatalf("fix -write didn't report both delete/change conflicts: err=%v\n%s", err, out)
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	oursKept := regexp.MustCompile(regexp.QuoteMeta(markOurs) + `(?:[^\n]+\n)*Title: a ours\n(?:[^\n]+\n)*` + regexp.QuoteMeta(markSplit+markTheirs))
+	theirsKept := regexp.MustCompile(regexp.QuoteMeta(markOurs+markSplit) + `(?:[^\n]+\n)*Title: b theirs\n(?:[^\n]+\n)*` + regexp.QuoteMeta(markTheirs))
+	if !oursKept.Match(data) || !theirsKept.Match(data) {
+		t.Errorf("want each changed side in markers against an empty one:\n%s", data)
+	}
+}
+
+// Both sides changing the schema differently is left for a person, with
+// both descriptors kept; the tasks still merge.
+func TestFixMergeSchemaConflict(t *testing.T) {
+	dir := t.TempDir()
+	git := gitRepo(t, dir)
+	path := filepath.Join(dir, dbFile)
+	priorities := func(list string) {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		must(t, err)
+		must(t, os.WriteFile(path, []byte(strings.Replace(string(data), "Priority enum P0 P1 P2 P3 P4", "Priority enum "+list, 1)), 0o644))
+	}
+
+	must(t, git("init", "-q", "-b", "main"))
+	mustPtah(t, dir, "init")
+	must(t, git("add", "."))
+	must(t, git("commit", "-qm", "base"))
+
+	must(t, git("checkout", "-qb", "theirs"))
+	priorities("High Low")
+	theirsTask := addTask(t, dir, "theirs task")
+	must(t, git("commit", "-qam", "theirs"))
+
+	must(t, git("checkout", "-q", "main"))
+	priorities("Urgent Later")
+	oursTask := addTask(t, dir, "ours task")
+	must(t, git("commit", "-qam", "ours"))
+
+	if git("merge", "-q", "theirs") == nil {
+		t.Fatal("merge succeeded as text; the test needs a line conflict")
+	}
+	out, err := ptah(t, dir, "fix", "-write")
+	if err == nil || !strings.Contains(out, "schema (the %rec descriptor)") {
+		t.Fatalf("fix -write didn't report the schema conflict: err=%v\n%s", err, out)
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	text := string(data)
+	for _, w := range []string{markOurs, "Priority enum Urgent Later", markSplit, "Priority enum High Low", markTheirs, "Id: " + oursTask, "Id: " + theirsTask} {
+		if !strings.Contains(text, w) {
+			t.Errorf("merged file lacks %q:\n%s", w, text)
+		}
+	}
+	if strings.Index(text, "Priority enum Urgent Later") > strings.Index(text, "Priority enum High Low") {
+		t.Errorf("ours' descriptor should come first:\n%s", text)
 	}
 }
 
@@ -1205,6 +1295,31 @@ func TestRtDirectivesNameTheMigration(t *testing.T) {
 	}
 }
 
+// A hand-edited schema that ptah can't work with is refused on every
+// command, with an error naming the directive and the bad value.
+func TestSchemaErrors(t *testing.T) {
+	for _, c := range []struct{ old, new, want string }{
+		{"%ptah_closed: Done", "%ptah_closed: Finished", `%ptah_closed: "Finished" is not a Status value`},
+		{"%ptah_closed: Done", "%ptah_closed: ToDo", `"ToDo" is the default for new tasks, so it must be open`},
+		{"%ptah_level: Subtask", "%ptah_level: Subtask Chore", `%ptah_level: "Chore" is not a Type value`},
+		{"%ptah_level: Subtask", "%ptah_level: Subtask Bug", `%ptah_level: "Bug" is on more than one level`},
+		{"%type: Status enum ToDo InProgress Done WontDo", "%type: Status line", "Status must be an enum"},
+		{"%type: Status enum ToDo InProgress Done WontDo\n", "", "missing %type: Status enum"},
+	} {
+		dir := t.TempDir()
+		mustPtah(t, dir, "init")
+		db := filepath.Join(dir, dbFile)
+		text := fileText(t, db)
+		if !strings.Contains(text, c.old) {
+			t.Fatalf("template lacks %q", c.old)
+		}
+		must(t, os.WriteFile(db, []byte(strings.Replace(text, c.old, c.new, 1)), 0o644))
+		if out, err := ptah(t, dir, "ls"); err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%q → %q: want %q, got err=%v\n%s", c.old, c.new, c.want, err, out)
+		}
+	}
+}
+
 func TestPriority(t *testing.T) {
 	dir := t.TempDir()
 	mustPtah(t, dir, "init")
@@ -1290,6 +1405,45 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+// An archived copy that differs from the task being archived means two
+// histories; archive refuses rather than pick one, and changes neither file.
+func TestArchiveRefusesConflictingCopy(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	db, archive := filepath.Join(dir, dbFile), filepath.Join(dir, archiveFile)
+	first, x := addTask(t, dir, "first"), addTask(t, dir, "x")
+	mustPtah(t, dir, "close", first)
+	mustPtah(t, dir, "archive", first)
+	mustPtah(t, dir, "close", x)
+
+	data, err := os.ReadFile(db)
+	must(t, err)
+	xRec := regexp.MustCompile(`(?m)^Created: .*\nId: ` + x + `\n(?:[^\n]+\n)*`).Find(data)
+	f, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0)
+	must(t, err)
+	_, err = f.Write([]byte("\n" + strings.Replace(string(xRec), "Title: x", "Title: x elsewhere", 1)))
+	must(t, err)
+	must(t, f.Close())
+	dbBefore, archiveBefore := fileText(t, db), fileText(t, archive)
+
+	if out, err := ptah(t, dir, "archive"); err == nil || !strings.Contains(out, x+" is already in "+archiveFile+" with different content") {
+		t.Errorf("archive over a differing copy: err=%v\n%s", err, out)
+	}
+	if fileText(t, db) != dbBefore || fileText(t, archive) != archiveBefore {
+		t.Error("a refused archive changed a file")
+	}
+	if out, err := ptah(t, dir, "archive", "-before", "June 1"); err == nil || !strings.Contains(out, "want YYYY-MM-DD") {
+		t.Errorf("archive -before with a bad date: err=%v\n%s", err, out)
+	}
+}
+
+func fileText(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	must(t, err)
+	return string(data)
+}
+
 func TestArchiveByID(t *testing.T) {
 	dir := t.TempDir()
 	mustPtah(t, dir, "init")
@@ -1354,8 +1508,8 @@ func TestPrime(t *testing.T) {
 	}
 	// Every command needed to keep the structure in step, the two not to run
 	// unasked, and the rule against working through the backlog unasked.
-	for _, w := range []string{"ptah start <id> as you begin (to InProgress)", "ptah close <id> [note] when it's done (to Done)", "ptah mv <id> WontDo", "ptah add", "-b blocker", "ptah tree",
-		"ptah link <id> blocked-by", "ptah note", "ptah set", "ptah rm", "ptah archive", "-rec", "Don't pick up tasks on your own"} {
+	for _, w := range []string{"ptah start <id> (to InProgress)", "ptah close <id> [note] (to Done)", "ptah mv <id> WontDo", "ptah add", "-b blocker", "ptah tree",
+		"ptah link <id> blocked-by", "ptah note", "ptah set", "Don't rm or archive unless asked", "-rec", "Don't pick up tasks unasked"} {
 		if !strings.Contains(guide, w) {
 			t.Errorf("prime's guidance doesn't mention %q", w)
 		}
@@ -1364,7 +1518,7 @@ func TestPrime(t *testing.T) {
 	if !ok {
 		t.Fatalf("prime has no goals section:\n%s", out)
 	}
-	if !strings.Contains(inProgress, "Id: "+started) || !strings.Contains(inProgress, "tried X") {
+	if !strings.Contains(inProgress, "started  "+started) || !regexp.MustCompile(`\n  \d{4}-\d\d-\d\d \d\d:\d\d tried X\n`).MatchString(inProgress) {
 		t.Errorf("in-progress section misses %s or its note:\n%s", started, inProgress)
 	}
 	// The goal the started work serves, not the rest of the backlog, and no
@@ -1383,6 +1537,34 @@ func TestOnboard(t *testing.T) {
 	mustPtah(t, dir, "init")
 	if out := mustPtah(t, dir, "onboard"); !strings.Contains(out, "Skip: the task database already exists") {
 		t.Errorf("onboard after init:\n%s", out)
+	}
+}
+
+// Every command answers -h with its usage, in a project or not; inside one,
+// flag descriptions list the project's own values.
+func TestHelp(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	mustPtah(t, dir, "init")
+	for _, c := range commands {
+		for _, d := range []string{dir, outside} {
+			want := "usage: " + c.usage() + "\n" + c.summary + "\n"
+			if out := mustPtah(t, d, c.name, "-h"); !strings.HasPrefix(out, want) {
+				t.Errorf("%s -h: want prefix %q, got:\n%s", c.name, want, out)
+			}
+		}
+	}
+	if out := mustPtah(t, dir, "add", "-h"); !strings.Contains(out, "type (Epic, Story, Task, Bug, Subtask)") {
+		t.Errorf("add -h doesn't list the schema's types:\n%s", out)
+	}
+	if out, err := ptah(t, dir, "note", "zzzz"); err == nil || !strings.Contains(out, "ptah note -h for details") {
+		t.Errorf("note without text: err=%v\n%s", err, out)
+	}
+	// The command list is read in a terminal: keep it to 80 columns.
+	out, _ := ptah(t, dir)
+	for line := range strings.Lines(out) {
+		if n := runes(strings.TrimSuffix(line, "\n")); n > 80 {
+			t.Errorf("command list line is %d columns: %q", n, line)
+		}
 	}
 }
 
@@ -1406,7 +1588,7 @@ func TestTreeAndGraph(t *testing.T) {
 └─ billing "v2"  %s · ToDo · Story
    └─ needs  api down  %s · ToDo · Bug  ← ready
 
-No dependencies:
+Standalone:
   lone  %s · ToDo
 `, epic, story, sub, blocked, bug, lone)
 	if got := mustPtah(t, dir, "tree"); got != want {

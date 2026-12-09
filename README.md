@@ -24,7 +24,7 @@ ptah init                         # create tasks.rec here
 ptah add -t Bug -P P1 fix login   # prints the new ID, e.g. k7m2
 ptah ls                           # open tasks; -a for all
 ptah show k7m2                    # a task, its relations and notes
-ptah next                         # what can be started now
+ptah next                         # what is ready to work on
 ptah tree                         # goals and what they need
 ptah board                        # kanban
 
@@ -56,7 +56,7 @@ it merges task by task and field by field, and leaves conflict markers only
 where both sides changed the same field. Run `ptah fix` without `-write`
 any time to see what's wrong.
 
-## Agents
+### Agents
 
 ptah structures the work and you direct it: agents keep tasks in step with
 what you ask for, and don't work through the backlog on their own.

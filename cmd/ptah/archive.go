@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -19,7 +18,7 @@ const archiveFile = "tasks-archive.rec"
 // no Parent link dangles; links from remaining tasks to archived ones are
 // dropped, as rm drops them, and the archived tasks keep their own.
 func cmdArchive(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("archive", flag.ExitOnError)
+	fl := newFlags("archive")
 	before := fl.String("before", "", "only tasks closed before this date (YYYY-MM-DD); undated closes count as old. Not with IDs")
 	ids, err := d.archiveSelection(*before, parseInterspersed(fl, args))
 	if err != nil {

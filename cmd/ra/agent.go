@@ -58,19 +58,19 @@ func cmdPrime(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(out, `# Decisions: this project records them as ADRs
+	fmt.Fprint(out, `# Decisions: recorded as ADRs
 
-Each ADR records a decision that is expensive to reverse, and why it was made.
+Each ADR records a decision that is expensive to reverse, and why.
 
-- Before changing how something is built, open the ADRs below that bear on it
-- Don't work against an accepted decision on your own: raise it with the user, and if they agree to change it, ra supersede <adr> <title> to replace it, or ra amend <adr> <title> to change part of it
+- Before changing how something is built, read the ADRs below that bear on it
+- To go against an accepted decision, raise it with the user first. If they agree: ra supersede <adr> <title> replaces it, ra amend <adr> <title> changes part of it
 - When you and the user settle something expensive to reverse, offer to record it: ra new <title>, then fill in the sections
-- Only the user accepts an ADR: never set a status to accepted yourself, and never rewrite an accepted ADR's reasoning; supersede or amend it
-- Run ra check after changing ADRs and after a merge; it names the fix for each problem. When two ADRs share a number, ask the user which to renumber
-- An amended ADR holds together with the ADRs its status links to: read them together
-- Superseded, rejected and deprecated ADRs are history, left out below; ra (no arguments) lists every command
+- Only the user accepts an ADR: never set a status to accepted, and never rewrite an accepted ADR's reasoning; supersede or amend it
+- After changing ADRs or a merge: ra check, which names the fix for each problem. If two ADRs share a number, ask the user which to renumber
+- An amended ADR is incomplete without the ADRs its status links to: read them together
+- Superseded, rejected and deprecated ADRs are history and left out below; ra lists every command
 
-# Decisions in force
+# Decisions in force or proposed
 `)
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	n := 0

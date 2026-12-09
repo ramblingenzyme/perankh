@@ -157,7 +157,7 @@ three-way merge, and views.</p>
 <tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
 <tr><td><code>template.rec</code></td><td>The schema <code>ptah init</code> writes, embedded into the binary.</td><td></td></tr>
-<tr><td><code>rt_test.go</code></td><td>End-to-end tests against the built binary.</td><td><code>TestMain</code></td></tr>
+<tr><td><code>ptah_test.go</code></td><td>End-to-end tests against the built binary.</td><td><code>TestMain</code></td></tr>
 </tbody>
 </table>
 
@@ -212,6 +212,9 @@ access level that decides what <code>run</code> sets up before calling it:</p>
 <tr><td><code>noDB</code></td><td>No database handed in.</td><td>init (creates it), onboard (runs before it), fix (must open a file that fails validation)</td></tr>
 </tbody>
 </table>
+<p>A first argument of <code>-h</code> skips all of that: <code>run</code> hands the command
+the schema if it loads (<code>helpDB</code>), so flag descriptions can list this project's
+values, and the command's flag set prints its help and exits.</p>
 <p>Loading (<code>openDB</code>) is the same for every command:</p>
 <ol>
 <li><code>findDB</code> walks up from the working directory to the nearest
@@ -328,8 +331,8 @@ working through the backlog on their own. Agent support is three things:</p>
 change tasks without an editor; <code>edit</code> refuses without a terminal unless
 <code>PTAH_EDIT_NO_TTY</code> is set; <code>rm -r</code> cancels when nobody answers.</li>
 <li><strong><code>ptah prime</code></strong> prints where things stand: guidance on keeping the
-structure in step (written from the schema's own status names), the work in progress with its
-notes, and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
+structure in step (written from the schema's own status names), the work in progress (a line
+each, with its description and notes; <code>ptah show</code> has the rest), and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
 <code>ptah tree</code>. Context, not a queue: it shows no ready list. It is the one place the
 agent guidance is written down; a SessionStart hook or one line in <code>AGENTS.md</code>
 points at it.</li>
@@ -363,9 +366,10 @@ checks the DOT parses when <code>dot</code> is present).</p>
 <h2 id="extending">13. Extending it</h2>
 <ul>
 <li><strong>A new command:</strong> a row in <code>commands</code> and a
-<code>cmdX(d *db, args []string, out io.Writer) error</code>. Pick its access level; do
-multi-call writes in one <code>transaction</code>; return <code>errUsage</code> for bad
-arguments. It goes in <code>main.go</code> unless it is its own concern.</li>
+<code>cmdX(d *db, args []string, out io.Writer) error</code>. Pick its access level; parse
+its arguments with <code>newFlags</code>, or <code>positional</code> if it has no flags, so
+<code>-h</code> works; do multi-call writes in one <code>transaction</code>; return
+<code>errUsage</code> for bad arguments. It goes in <code>main.go</code> unless it is its own concern.</li>
 <li><strong>A new field with meaning:</strong> an accessor in <code>record.go</code> and an
 <code>ownFields</code> entry naming how to set it; if
 schema-driven, read it in <code>readSchema</code> the way <code>Priority</code> is, and

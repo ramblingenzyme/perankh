@@ -21,7 +21,7 @@ const noTTYEnv = "PTAH_EDIT_NO_TTY"
 // terminal it refuses: an interactive editor there hangs its caller, which
 // is how an agent would meet it.
 func cmdEdit(d *db, args []string, _ io.Writer) error {
-	if len(args) != 1 {
+	if args = positional("edit", args); len(args) != 1 {
 		return errUsage
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv(noTTYEnv) == "" {

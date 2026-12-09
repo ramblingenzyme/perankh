@@ -104,7 +104,7 @@ func findDir() (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("no ADR directory here or above, either named in .adr-dir or at %s; create one at the repository root, mkdir -p %s, or write the path of yours into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
+			return "", fmt.Errorf("no ADR directory here or above, either named in .adr-dir or at %s; create one at the repository root with mkdir -p %s, or write your directory's path into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
 		}
 		dir = parent
 	}

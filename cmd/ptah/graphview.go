@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -17,7 +16,7 @@ import (
 // waits on; under each, its children, then its open blockers marked
 // "needs", recursively, so the deepest lines are where to start.
 func cmdTree(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("tree", flag.ExitOnError)
+	fl := newFlags("tree")
 	all := fl.Bool("a", false, "include closed tasks")
 	pos := parseInterspersed(fl, args)
 	if len(pos) > 1 {
@@ -58,7 +57,7 @@ func cmdTree(d *db, args []string, out io.Writer) error {
 	// Open tasks with no dependencies are ready by definition: no marker.
 	if len(unlinked) > 0 {
 		d.sortByStatusPriority(unlinked)
-		fmt.Fprintln(out, "\nNo dependencies:")
+		fmt.Fprintln(out, "\nStandalone:")
 		for _, t := range unlinked {
 			fmt.Fprintf(out, "  %s  %s\n", t.title(), d.meta(t))
 		}
@@ -172,7 +171,7 @@ func (d *db) meta(t record) string {
 // so the two kinds of edge never look alike. Colour carries state: the
 // green-bordered tasks are ptah next's.
 func cmdGraph(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("graph", flag.ExitOnError)
+	fl := newFlags("graph")
 	all := fl.Bool("a", false, "include closed tasks")
 	fl.Parse(args)
 	if fl.NArg() > 0 {

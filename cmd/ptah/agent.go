@@ -13,7 +13,7 @@ import (
 // installed. The structure comes from a conversation with the user, not a
 // bulk import: a pile of imported TODOs is a backlog, not a plan.
 func cmdOnboard(_ *db, args []string, out io.Writer) error {
-	if len(args) > 0 {
+	if len(positional("onboard", args)) > 0 {
 		return errUsage
 	}
 	first := "Create the task database in the repository root: ptah init"
@@ -52,7 +52,7 @@ on what, and what matters most. People and agents both read and keep it.
 // guidance is written down, so a SessionStart hook or a line in AGENTS.md
 // points at it instead of copying it.
 func cmdPrime(d *db, args []string, out io.Writer) error {
-	if len(args) > 0 {
+	if len(positional("prime", args)) > 0 {
 		return errUsage
 	}
 	fmt.Fprint(out, d.workflow())
@@ -61,8 +61,13 @@ func cmdPrime(d *db, args []string, out io.Writer) error {
 		return t.status() == d.statuses[0] || d.isClosed(t.status())
 	})
 	d.sortByStatusPriority(started)
-	fmt.Fprintln(out, "\n# In progress, with notes")
-	printRecordsOrNone(out, started)
+	fmt.Fprintln(out, "\n# In progress, with notes (ptah show <id> for the rest)")
+	if len(started) == 0 {
+		fmt.Fprintln(out, "(none)")
+	}
+	for _, t := range started {
+		d.printBrief(out, t)
+	}
 
 	fmt.Fprintln(out, "\n# Where current work fits (ptah tree shows every goal)")
 	if len(started) == 0 {
@@ -94,39 +99,46 @@ func cmdPrime(d *db, args []string, out io.Writer) error {
 // when a project renames them.
 func (d *db) workflow() string {
 	var b strings.Builder
-	b.WriteString("# Tasks: this project's work is structured in ptah\n\n")
-	b.WriteString("ptah holds the project's goals, how they break down, what waits on what, and what matters most. ")
-	b.WriteString("The user directs the work: keep this structure in step with it, and use it for context.\n\n")
+	b.WriteString("# Tasks: tracked in ptah\n\n")
+	b.WriteString("ptah holds this project's goals, their breakdown, blockers and priorities. ")
+	b.WriteString("The user directs the work; keep ptah matching it.\n\n")
 
-	closeStep := fmt.Sprintf("ptah close <id> [note] when it's done (to %s)", d.statuses[d.closed])
-	if others := d.statuses[d.closed+1:]; len(others) > 0 {
-		closeStep += fmt.Sprintf(", or ptah mv <id> %s and ptah note <id> why when it won't be", strings.Join(others, "|"))
-	}
 	if d.closed > 1 {
-		fmt.Fprintf(&b, "- When the user asks for something a task covers, keep the task in step: ptah start <id> as you begin (to %s), %s\n", d.statuses[1], closeStep)
-	} else {
-		fmt.Fprintf(&b, "- When the user asks for something a task covers, keep the task in step: %s\n", closeStep)
+		fmt.Fprintf(&b, "- Starting a task: ptah start <id> (to %s)\n", d.statuses[1])
 	}
-	b.WriteString("- When a request is bigger than one sitting, offer to break it into tasks; create them once the user agrees\n")
+	fmt.Fprintf(&b, "- Finished: ptah close <id> [note] (to %s)", d.statuses[d.closed])
+	dropped := d.statuses[d.closed+1:]
+	if len(dropped) > 0 {
+		fmt.Fprintf(&b, ". Dropped: ptah mv <id> %s, then ptah note <id> why", strings.Join(dropped, "|"))
+	}
+	b.WriteString("\n- A request bigger than one sitting: offer to split it into tasks; add them once the user agrees\n")
 	prio := ""
 	if d.priority != nil {
 		prio = fmt.Sprintf("-P %s ", strings.Join(d.priority, "|"))
 	}
-	fmt.Fprintf(&b, "- When asked to plan, write the plan into ptah, not only the chat: ptah add %s[-p parent] [-b blocker]... title, then show it with ptah tree\n", prio)
-	b.WriteString("- Give a task its priority and blockers when you create it: an unset priority sorts last, and a missing blocker makes ptah next offer work that can't start\n")
-	b.WriteString("- When a task turns out to wait on another: ptah link <id> blocked-by <id>\n")
-	b.WriteString("- Record what the next session needs, like decisions, dead ends and why something is stuck: ptah note <id> text\n")
-	b.WriteString("- Don't pick up tasks on your own: ptah next and ptah tree answer \"what's next?\" when the user asks it\n")
-	b.WriteString("- Change fields with ptah set; never edit tasks.rec directly, which skips ptah's checks\n")
-	b.WriteString("- Don't delete (ptah rm) or archive (ptah archive) tasks unless the user asks: close them with ptah mv instead\n")
-	b.WriteString("- More: ptah show <id>, ptah ls -h, ptah (no arguments) for every command; -rec on show, ls and next prints records to parse\n")
+	fmt.Fprintf(&b, "- Planning: write the plan into ptah, not just the chat: ptah add %s[-p parent] [-b blocker]... title, then ptah tree to show it\n", prio)
+	b.WriteString("- Set priority and blockers when adding: unset priority sorts last, and a missing blocker makes ptah next offer work that can't start\n")
+	b.WriteString("- A task turns out to wait on another: ptah link <id> blocked-by <id>\n")
+	b.WriteString("- Leave what the next session needs (decisions, dead ends, why it's stuck): ptah note <id> text\n")
+	b.WriteString("- Don't pick up tasks unasked; when the user asks what's next, use ptah next and ptah tree\n")
+	b.WriteString("- Change fields with ptah set, never by editing tasks.rec, which skips ptah's checks\n")
+	if len(dropped) > 0 {
+		fmt.Fprintf(&b, "- Don't rm or archive unless asked; close the task, or mv it to %s\n", strings.Join(dropped, "|"))
+	} else {
+		b.WriteString("- Don't rm or archive unless asked; close the task instead\n")
+	}
+	b.WriteString("- More: ptah show <id>; ptah lists commands, ptah <command> -h gives flags; -rec on show, ls and next prints parseable records\n")
 	return b.String()
 }
 
-func printRecordsOrNone(out io.Writer, tasks []record) {
-	if len(tasks) == 0 {
-		fmt.Fprintln(out, "(none)")
-		return
+// printBrief writes a task as one line, then its description and notes
+// indented: what a session needs to resume it, without the fields ptah
+// show has.
+func (d *db) printBrief(out io.Writer, t record) {
+	fmt.Fprintf(out, "%s  %s\n", t.title(), d.meta(t))
+	for _, l := range slices.Concat(strings.Split(t.description(), "\n"), t.notes()) {
+		if l != "" {
+			fmt.Fprintln(out, "  "+l)
+		}
 	}
-	printRecords(out, tasks)
 }

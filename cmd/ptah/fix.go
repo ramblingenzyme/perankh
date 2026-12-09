@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -16,7 +15,7 @@ import (
 // links to deleted tasks, and Closed dates on open tasks. Cycles and level
 // breaks need a human to choose which link goes, so they're only reported.
 func cmdFix(_ *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("fix", flag.ExitOnError)
+	fl := newFlags("fix")
 	write := fl.Bool("write", false, "repair what can be repaired")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
@@ -88,6 +87,8 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 		return fmt.Errorf("%d problem(s) need a human", len(vs))
 	case len(vs) > 0:
 		return fmt.Errorf("%d problem(s)", len(vs))
+	case len(preview) == 0:
+		fmt.Fprintln(out, "no problems")
 	}
 	return nil
 }

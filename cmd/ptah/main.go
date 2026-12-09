@@ -42,28 +42,35 @@ const (
 	noDB
 )
 
-var commands = []command{
-	{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
-	{"add", "[-t type] [-P priority] [-l label]... [-p parent] [-b blocker]... [-d description] [-f field=value]... title", "add a task, print its ID", writeDB, cmdAdd},
-	{"ls", "[flags]", "list open tasks; ptah ls -h for filters", readDB, cmdLs},
-	{"show", "[-rec] <id>", "a task and its relations, both directions", readDB, cmdShow},
-	{"next", "[-rec]", "open tasks with no open blockers or children", readDB, cmdNext},
-	{"onboard", "", "steps for an agent setting up ptah in a repository", noDB, cmdOnboard},
-	{"prime", "", "where things stand: guidance, work in progress, the goals it serves", readDB, cmdPrime},
-	{"tree", "[-a] [id]", "goals and what they need: children, then blockers", readDB, cmdTree},
-	{"graph", "[-a]", "the task graph as graphviz DOT, e.g. ptah graph | dot -Tsvg", readDB, cmdGraph},
-	{"board", "[-a] [-w width] [filters]", "kanban board; closed statuses share one column", readDB, cmdBoard},
-	{"start", "<id>", "move a task to the first status after the opening one, e.g. InProgress", writeDB, cmdStart},
-	{"close", "<id> [note]", "move a task to the first closed status, e.g. Done, noting why if given; ptah mv for the other closed statuses", writeDB, cmdClose},
-	{"mv", "<id> <status>", "change a task's status", writeDB, cmdMv},
-	{"set", "<id> [-t type] [-P priority] [-d description] [-l label]... [-L label]... [-f field=value]... [title]", "change fields without an editor; -L removes a label, -f sets a field you added to the schema", writeDB, cmdSet},
-	{"note", "<id> text", "append a dated note to a task", writeDB, cmdNote},
-	{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", readDB, cmdEdit},
-	{"rm", "[-r] <id>", "delete a task and links to it; -r also its subtree", readDB, cmdRm},
-	{"link", "<id> parent|blocked-by|related <id>", "link two tasks", writeDB, cmdLink},
-	{"unlink", "<id> parent|blocked-by|related <id>", "remove a link", writeDB, cmdUnlink},
-	{"archive", "[-before date | id...]", "move closed tasks to " + archiveFile + "; with IDs, only those", writeDB, cmdArchive},
-	{"fix", "[-write]", "report problems; -write repairs what it can", noDB, cmdFix},
+// commands is filled in init, not declared with its value: the commands
+// reach it through newFlags for their help, which would be an
+// initialization cycle.
+var commands []command
+
+func init() {
+	commands = []command{
+		{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
+		{"onboard", "", "steps for an agent setting up ptah here", noDB, cmdOnboard},
+		{"prime", "", "agent briefing: workflow, work in progress, goals", readDB, cmdPrime},
+		{"ls", "[flags]", "list open tasks; -a for all", readDB, cmdLs},
+		{"show", "[-rec] <id>", "a task, its relations and notes", readDB, cmdShow},
+		{"next", "[-rec]", "tasks ready to work on, started ones first", readDB, cmdNext},
+		{"tree", "[-a] [id]", "goals and what they need", readDB, cmdTree},
+		{"board", "[flags]", "kanban board; closed statuses share a column", readDB, cmdBoard},
+		{"graph", "[-a]", "the task graph in graphviz DOT; pipe to dot -Tsvg", readDB, cmdGraph},
+		{"add", "[flags] title", "add a task, print its ID", writeDB, cmdAdd},
+		{"start", "<id>", "mark a task started, e.g. InProgress", writeDB, cmdStart},
+		{"close", "<id> [note]", "mark a task done, e.g. Done, with optional note", writeDB, cmdClose},
+		{"mv", "<id> <status>", "set a task's status, e.g. WontDo", writeDB, cmdMv},
+		{"set", "<id> [flags] [title]", "change fields; an empty value clears one", writeDB, cmdSet},
+		{"note", "<id> text", "append a dated note to a task", writeDB, cmdNote},
+		{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", readDB, cmdEdit},
+		{"link", "<id> <relation> <id>", "link tasks: parent, blocked-by or related", writeDB, cmdLink},
+		{"unlink", "<id> <relation> <id>", "remove a link", writeDB, cmdUnlink},
+		{"rm", "[-r] <id>", "delete a task and links to it; -r its subtree", readDB, cmdRm},
+		{"archive", "[flags] [id...]", "move closed tasks to " + archiveFile, writeDB, cmdArchive},
+		{"fix", "[-write]", "report problems; -write repairs what it can", noDB, cmdFix},
+	}
 }
 
 // errUsage from a command makes run print that command's usage line.
@@ -88,6 +95,9 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("unknown command %q\n%s", args[0], usage())
 	}
 	c := commands[i]
+	if len(args) > 1 && isHelp(args[1]) {
+		return c.run(helpDB(), args[1:], out)
+	}
 	var d *db
 	if c.access == writeDB {
 		unlock, err := lockDB()
@@ -104,7 +114,7 @@ func run(args []string, out io.Writer) error {
 	}
 	err := c.run(d, args[1:], out)
 	if errors.Is(err, errUsage) {
-		return fmt.Errorf("usage: ptah %s %s", c.name, c.args)
+		return fmt.Errorf("usage: %s\nptah %s -h for details", c.usage(), c.name)
 	}
 	return err
 }
@@ -117,11 +127,67 @@ func usage() string {
 		fmt.Fprintf(w, "  %s %s\t%s\n", c.name, c.args, c.summary)
 	}
 	w.Flush()
-	return strings.TrimRight(b.String(), "\n")
+	b.WriteString("\nptah <command> -h for a command's flags.")
+	return b.String()
+}
+
+func (c command) usage() string {
+	return strings.TrimSpace("ptah " + c.name + " " + c.args)
+}
+
+func isHelp(arg string) bool {
+	return arg == "-h" || arg == "-help" || arg == "--help"
+}
+
+// helpDB gives -h the project's schema, so flag descriptions can list this
+// project's values, without the lock or the warnings a real run takes.
+// Outside a project, or with a broken tasks.rec, help still works, just
+// without the values.
+func helpDB() *db {
+	if path, err := findDB(); err == nil {
+		if d, err := loadDB(path); err == nil {
+			return d
+		}
+	}
+	return &db{}
+}
+
+// newFlags makes a command's flag set, whose -h prints the command's usage,
+// summary and flags.
+func newFlags(name string) *flag.FlagSet {
+	fl := flag.NewFlagSet(name, flag.ExitOnError)
+	fl.Usage = func() {
+		c := commands[slices.IndexFunc(commands, func(c command) bool { return c.name == name })]
+		fmt.Fprintf(fl.Output(), "usage: %s\n%s\n", c.usage(), c.summary)
+		hasFlags := false
+		fl.VisitAll(func(*flag.Flag) { hasFlags = true })
+		if hasFlags {
+			fmt.Fprintln(fl.Output(), "\nflags:")
+			fl.PrintDefaults()
+		}
+	}
+	return fl
+}
+
+// positional parses a command that has no flags, so that -h still prints
+// its help rather than being taken for an ID.
+func positional(name string, args []string) []string {
+	fl := newFlags(name)
+	fl.Parse(args)
+	return fl.Args()
+}
+
+// choices appends a schema enum's values to a flag's description, so -h
+// shows what this project accepts.
+func choices(desc string, values []string) string {
+	if values == nil {
+		return desc
+	}
+	return desc + " (" + strings.Join(values, ", ") + ")"
 }
 
 func cmdInit(_ *db, args []string, _ io.Writer) error {
-	if len(args) > 0 {
+	if len(positional("init", args)) > 0 {
 		return errUsage
 	}
 	f, err := os.OpenFile(dbFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -139,14 +205,14 @@ func cmdInit(_ *db, args []string, _ io.Writer) error {
 }
 
 func cmdAdd(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("add", flag.ExitOnError)
-	typ := fl.String("t", "", "task type")
-	prio := fl.String("P", "", "priority")
+	fl := newFlags("add")
+	typ := fl.String("t", "", choices("type", d.types))
+	prio := fl.String("P", "", choices("priority", d.priority))
 	var labels listFlag
 	fl.Var(&labels, "l", "label (repeatable)")
-	parent := fl.String("p", "", "parent task")
+	parent := fl.String("p", "", "parent task's ID")
 	var blockers listFlag
-	fl.Var(&blockers, "b", "task this one is blocked by (repeatable)")
+	fl.Var(&blockers, "b", "ID of a task this one is blocked by (repeatable)")
 	desc := fl.String("d", "", "description")
 	var extra listFlag
 	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
@@ -200,10 +266,10 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 }
 
 func cmdLs(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("ls", flag.ExitOnError)
+	fl := newFlags("ls")
 	all := fl.Bool("a", false, "include closed tasks")
-	status := fl.String("s", "", "only this status (closed or not)")
-	f := filterFlags(fl)
+	status := fl.String("s", "", choices("only this status", d.statuses)+", closed or not")
+	f := filterFlags(fl, d)
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
@@ -234,12 +300,12 @@ type filter struct {
 	labels                listFlag
 }
 
-func filterFlags(fl *flag.FlagSet) *filter {
+func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	f := &filter{}
-	fl.StringVar(&f.typ, "t", "", "only this type")
+	fl.StringVar(&f.typ, "t", "", choices("only this type", d.types))
 	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
-	fl.StringVar(&f.priority, "P", "", "only this priority")
+	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priority))
 	return f
 }
 
@@ -264,7 +330,7 @@ func (f *filter) match(t record) bool {
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("show", flag.ExitOnError)
+	fl := newFlags("show")
 	raw := fl.Bool("rec", false, "print the raw recutils record")
 	pos := parseInterspersed(fl, args)
 	if len(pos) != 1 {
@@ -328,7 +394,7 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 }
 
 func cmdNext(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("next", flag.ExitOnError)
+	fl := newFlags("next")
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
@@ -359,7 +425,7 @@ func (d *db) ready() []record {
 }
 
 func cmdLink(d *db, args []string, _ io.Writer) error {
-	from, rel, to, err := parseLink(d, args)
+	from, rel, to, err := parseLink(d, "link", args)
 	if err != nil {
 		return err
 	}
@@ -383,7 +449,7 @@ func cmdLink(d *db, args []string, _ io.Writer) error {
 }
 
 func cmdMv(d *db, args []string, _ io.Writer) error {
-	if len(args) != 2 {
+	if args = positional("mv", args); len(args) != 2 {
 		return errUsage
 	}
 	return d.move(args[0], args[1], "")
@@ -392,7 +458,7 @@ func cmdMv(d *db, args []string, _ io.Writer) error {
 // cmdStart and cmdClose are mv to the status a workflow step means, so an
 // agent needn't learn this schema's status names to follow it.
 func cmdStart(d *db, args []string, _ io.Writer) error {
-	if len(args) != 1 {
+	if args = positional("start", args); len(args) != 1 {
 		return errUsage
 	}
 	if d.closed < 2 {
@@ -402,7 +468,7 @@ func cmdStart(d *db, args []string, _ io.Writer) error {
 }
 
 func cmdClose(d *db, args []string, _ io.Writer) error {
-	if len(args) == 0 {
+	if args = positional("close", args); len(args) == 0 {
 		return errUsage
 	}
 	return d.move(args[0], d.statuses[d.closed], strings.Join(args[1:], " "))
@@ -432,9 +498,9 @@ func (d *db) move(id, status, note string) error {
 // cmdSet is edit for scripts and agents. An empty -t, -P, -d or -f value
 // clears it; Status has mv, and relations have link and unlink.
 func cmdSet(d *db, args []string, _ io.Writer) error {
-	fl := flag.NewFlagSet("set", flag.ExitOnError)
-	fl.String("t", "", "type; empty clears it")
-	fl.String("P", "", "priority; empty clears it")
+	fl := newFlags("set")
+	fl.String("t", "", choices("type", d.types)+"; empty clears it")
+	fl.String("P", "", choices("priority", d.priority)+"; empty clears it")
 	fl.String("d", "", "description; empty clears it")
 	var add, drop listFlag
 	fl.Var(&add, "l", "add a label (repeatable)")
@@ -496,7 +562,7 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 // and two branches' notes merge as a set instead of conflicting the way
 // Description does.
 func cmdNote(d *db, args []string, _ io.Writer) error {
-	if len(args) < 2 {
+	if args = positional("note", args); len(args) < 2 {
 		return errUsage
 	}
 	id, text := args[0], strings.Join(args[1:], " ")
@@ -511,7 +577,7 @@ func cmdNote(d *db, args []string, _ io.Writer) error {
 // cmdRm leaves children in place, parentless, unless -r asks for the whole
 // subtree; that path lists what goes and asks first.
 func cmdRm(d *db, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("rm", flag.ExitOnError)
+	fl := newFlags("rm")
 	recursive := fl.Bool("r", false, "also delete children, recursively, after confirmation")
 	fl.Parse(args)
 	if fl.NArg() != 1 {
@@ -561,7 +627,7 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 // cmdUnlink doesn't require the target to exist, so it can repair a
 // reference left dangling by a merge.
 func cmdUnlink(d *db, args []string, _ io.Writer) error {
-	from, rel, to, err := parseLink(d, args)
+	from, rel, to, err := parseLink(d, "unlink", args)
 	if err != nil {
 		return err
 	}
@@ -578,8 +644,8 @@ func cmdUnlink(d *db, args []string, _ io.Writer) error {
 
 // parseLink accepts relation names in any case, with or without hyphens:
 // parent, blocked-by, BlockedBy.
-func parseLink(d *db, args []string) (from, rel, to string, err error) {
-	if len(args) != 3 {
+func parseLink(d *db, cmd string, args []string) (from, rel, to string, err error) {
+	if args = positional(cmd, args); len(args) != 3 {
 		return "", "", "", errUsage
 	}
 	name := strings.ReplaceAll(args[1], "-", "")
