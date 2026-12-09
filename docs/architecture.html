@@ -189,7 +189,9 @@ status means sorting by progress (<a href="adr/0003-statuses-are-an-ordered-enum
 once on either. <code>graph.go</code> indexes the other direction on load
 (<a href="adr/0004-fixed-relations-with-optional-type-levels.md">ADR 4</a>).</li>
 <li><strong>Priority</strong> is optional; unset sorts after every value
-(<a href="adr/0005-priority-is-an-optional-ordered-enum.md">ADR 5</a>).</li>
+(<a href="adr/0005-priority-is-an-optional-ordered-enum.md">ADR 5</a>). It may be a
+<code>range</code> instead of an enum, ranked by distance from the end
+<code>%ptah_urgent</code> names, the low end by default (<a href="adr/0009-priority-can-be-a-range-with-a-declared-urgent-end.md">ADR 9</a>).</li>
 <li><strong>Notes</strong> are a repeatable <code>Note</code> field, appended and never
 edited, so they merge as a set.</li>
 <li><strong>Everything else</strong> round-trips untouched. A field ptah doesn't know is the

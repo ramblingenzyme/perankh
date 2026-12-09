@@ -1305,6 +1305,10 @@ func TestSchemaErrors(t *testing.T) {
 		{"%ptah_level: Subtask", "%ptah_level: Subtask Bug", `%ptah_level: "Bug" is on more than one level`},
 		{"%type: Status enum ToDo InProgress Done WontDo", "%type: Status line", "Status must be an enum"},
 		{"%type: Status enum ToDo InProgress Done WontDo\n", "", "missing %type: Status enum"},
+		{"%type: Priority enum P0 P1 P2 P3 P4", "%type: Priority int", "Priority must be an enum or a range, e.g."},
+		{"%type: Priority enum P0 P1 P2 P3 P4", "%type: Priority range MIN 100", "ptah needs whole-number bounds, like range 1 100"},
+		{"%type: Priority enum P0 P1 P2 P3 P4", "%type: Priority range 1 100\n%ptah_urgent: 50", `%ptah_urgent: "50" must be one end of the Priority range: 1 or 100`},
+		{"%type: Priority enum P0 P1 P2 P3 P4", "%type: Priority enum P0 P1 P2 P3 P4\n%ptah_urgent: P0", "%ptah_urgent: only for a range Priority"},
 	} {
 		dir := t.TempDir()
 		mustPtah(t, dir, "init")
@@ -1342,6 +1346,50 @@ func TestPriority(t *testing.T) {
 	}
 	if out, err := ptah(t, dir, "add", "-P", "P9", "bad"); err == nil {
 		t.Errorf("unknown priority accepted:\n%s", out)
+	}
+}
+
+// A range Priority ranks by number, with the urgent end the project
+// declares, and everything that explains -P says which end that is.
+func TestPriorityRange(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	db := filepath.Join(dir, dbFile)
+	schema := func(urgent string) {
+		t.Helper()
+		text := regexp.MustCompile(`%type: Priority .*\n(%ptah_urgent: .*\n)?`).ReplaceAllString(fileText(t, db), "%type: Priority range 1 100\n"+urgent)
+		must(t, os.WriteFile(db, []byte(text), 0o644))
+	}
+
+	schema("%ptah_urgent: 100\n")
+	low, high := addTask(t, dir, "-P", "20", "low"), addTask(t, dir, "-P", "90", "high")
+	plain := addTask(t, dir, "plain")
+	if got, want := listIDs(t, dir, "next"), []string{high, low, plain}; !slices.Equal(got, want) {
+		t.Errorf("100 most urgent: next = %v, want %v", got, want)
+	}
+	for _, p := range []string{"0", "101", "high"} {
+		if out, err := ptah(t, dir, "add", "-P", p, "x"); err == nil || !strings.Contains(out, "(1-100, 100 most urgent)") {
+			t.Errorf("add -P %s: err=%v\n%s", p, err, out)
+		}
+	}
+	if out := mustPtah(t, dir, "add", "-h"); !strings.Contains(out, "priority (1-100, 100 most urgent)") {
+		t.Errorf("add -h:\n%s", out)
+	}
+	if out := mustPtah(t, dir, "prime"); !strings.Contains(out, "ptah add -P 1-100 ") || !strings.Contains(out, "Set priority (100 is most urgent)") {
+		t.Errorf("prime doesn't explain the range:\n%s", out)
+	}
+	seen := filepath.Join(dir, "seen.txt")
+	if out, err := ptahWithEditor(t, dir, `cp "$1" `+seen, "edit", low); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if guide := fileText(t, seen); !strings.Contains(guide, "#   Priority     1-100, 100 most urgent; once\n") {
+		t.Errorf("edit guide doesn't explain the range:\n%s", guide)
+	}
+
+	// Without the directive the low end is most urgent, as P0 is.
+	schema("")
+	if got, want := listIDs(t, dir, "next"), []string{low, high, plain}; !slices.Equal(got, want) {
+		t.Errorf("1 most urgent: next = %v, want %v", got, want)
 	}
 }
 

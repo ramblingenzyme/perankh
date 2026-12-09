@@ -2,8 +2,9 @@
 # freely.
 # Status: declared order is workflow order, the first value is the default
 # for new tasks, and %ptah_closed names the first closed status.
-# Priority: most urgent first; next, ls and board sort by it within a
-# status, unset last.
+# Priority: an enum, most urgent first, or a range such as range 1 100,
+# with %ptah_urgent: 100 if the high end is most urgent. next, ls and
+# board sort by it within a status, unset last.
 # %ptah_level: one line per hierarchy level, top first. A parent's type
 # must be on a higher level than its child's; types not listed nest
 # anywhere.

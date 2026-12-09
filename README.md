@@ -42,10 +42,16 @@ every command. `edit` opens with a guide to what each field accepts; if a
 save is invalid, the editor reopens with the error at the top.
 
 **Schema.** The descriptor at the top of `tasks.rec` is yours to edit:
-statuses (in workflow order, with `%ptah_closed` marking the first closed
-one), types, priorities (most urgent first), and `%ptah_level` lines that
-say which types can be parents of which. Add fields of your own, like
-`%type: Estimate int`, and set them with `-f Estimate=3`.
+
+- **Statuses** in workflow order. The first is the default for new tasks,
+  and `%ptah_closed` marks the first closed one.
+- **Types**, like `Epic` and `Bug`.
+- **Priorities**, either an enum, most urgent first, or a range like
+  `%type: Priority range 1 100`, with `%ptah_urgent: 100` if the high end
+  is most urgent.
+- **Levels**: `%ptah_level` lines say which types can be parents of which.
+- **Fields of your own**, like `%type: Estimate int`, set with
+  `-f Estimate=3`.
 
 **Archive.** `ptah archive` moves closed tasks to `tasks-archive.rec`, so
 they stop slowing every command down; `-before 2026-06-01` keeps recent

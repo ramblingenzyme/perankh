@@ -183,6 +183,8 @@ func (d *db) fieldHelp(name, id string) string {
 	kind, rest, _ := strings.Cut(def, " ")
 	var help string
 	switch {
+	case name == "Priority" && d.prange != nil:
+		help = d.priorityValues()
 	case d.enums[name] != nil:
 		help = strings.Join(d.enums[name], " ")
 		if name == "Priority" {

@@ -177,13 +177,13 @@ func positional(name string, args []string) []string {
 	return fl.Args()
 }
 
-// choices appends a schema enum's values to a flag's description, so -h
-// shows what this project accepts.
-func choices(desc string, values []string) string {
-	if values == nil {
+// choices appends what the schema accepts to a flag's description, so -h
+// shows this project's values.
+func choices(desc, values string) string {
+	if values == "" {
 		return desc
 	}
-	return desc + " (" + strings.Join(values, ", ") + ")"
+	return desc + " (" + values + ")"
 }
 
 func cmdInit(_ *db, args []string, _ io.Writer) error {
@@ -206,8 +206,8 @@ func cmdInit(_ *db, args []string, _ io.Writer) error {
 
 func cmdAdd(d *db, args []string, out io.Writer) error {
 	fl := newFlags("add")
-	typ := fl.String("t", "", choices("type", d.types))
-	prio := fl.String("P", "", choices("priority", d.priority))
+	typ := fl.String("t", "", choices("type", strings.Join(d.types, ", ")))
+	prio := fl.String("P", "", choices("priority", d.priorityValues()))
 	var labels listFlag
 	fl.Var(&labels, "l", "label (repeatable)")
 	parent := fl.String("p", "", "parent task's ID")
@@ -268,7 +268,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 func cmdLs(d *db, args []string, out io.Writer) error {
 	fl := newFlags("ls")
 	all := fl.Bool("a", false, "include closed tasks")
-	status := fl.String("s", "", choices("only this status", d.statuses)+", closed or not")
+	status := fl.String("s", "", choices("only this status", strings.Join(d.statuses, ", "))+", closed or not")
 	f := filterFlags(fl, d)
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
@@ -302,10 +302,10 @@ type filter struct {
 
 func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	f := &filter{}
-	fl.StringVar(&f.typ, "t", "", choices("only this type", d.types))
+	fl.StringVar(&f.typ, "t", "", choices("only this type", strings.Join(d.types, ", ")))
 	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
-	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priority))
+	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priorityValues()))
 	return f
 }
 
@@ -499,8 +499,8 @@ func (d *db) move(id, status, note string) error {
 // clears it; Status has mv, and relations have link and unlink.
 func cmdSet(d *db, args []string, _ io.Writer) error {
 	fl := newFlags("set")
-	fl.String("t", "", choices("type", d.types)+"; empty clears it")
-	fl.String("P", "", choices("priority", d.priority)+"; empty clears it")
+	fl.String("t", "", choices("type", strings.Join(d.types, ", "))+"; empty clears it")
+	fl.String("P", "", choices("priority", d.priorityValues())+"; empty clears it")
 	fl.String("d", "", "description; empty clears it")
 	var add, drop listFlag
 	fl.Var(&add, "l", "add a label (repeatable)")

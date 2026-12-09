@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: amended by [ADR-0009](0009-priority-can-be-a-range-with-a-declared-urgent-end.md)
 date: 2026-12-07
 ---
 

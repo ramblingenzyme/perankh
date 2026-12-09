@@ -113,11 +113,18 @@ func (d *db) workflow() string {
 	}
 	b.WriteString("\n- A request bigger than one sitting: offer to split it into tasks; add them once the user agrees\n")
 	prio := ""
-	if d.priority != nil {
+	switch r := d.prange; {
+	case r != nil:
+		prio = fmt.Sprintf("-P %d-%d ", r.min, r.max)
+	case d.priority != nil:
 		prio = fmt.Sprintf("-P %s ", strings.Join(d.priority, "|"))
 	}
 	fmt.Fprintf(&b, "- Planning: write the plan into ptah, not just the chat: ptah add %s[-p parent] [-b blocker]... title, then ptah tree to show it\n", prio)
-	b.WriteString("- Set priority and blockers when adding: unset priority sorts last, and a missing blocker makes ptah next offer work that can't start\n")
+	urgent := ""
+	if r := d.prange; r != nil {
+		urgent = fmt.Sprintf(" (%d is most urgent)", r.urgent)
+	}
+	fmt.Fprintf(&b, "- Set priority%s and blockers when adding: unset priority sorts last, and a missing blocker makes ptah next offer work that can't start\n", urgent)
 	b.WriteString("- A task turns out to wait on another: ptah link <id> blocked-by <id>\n")
 	b.WriteString("- Leave what the next session needs (decisions, dead ends, why it's stuck): ptah note <id> text\n")
 	b.WriteString("- Don't pick up tasks unasked; when the user asks what's next, use ptah next and ptah tree\n")

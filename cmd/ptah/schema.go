@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,6 +16,7 @@ type schema struct {
 	closed   int                 // index of the first closed status
 	types    []string            // nil when Type isn't an enum
 	priority []string            // most urgent first; nil when Priority isn't an enum
+	prange   *priorityRange      // when Priority is a range instead
 	levels   map[string]int      // type → %ptah_level line, 0 at the top
 	fields   []string            // every field the descriptor names, in order
 	enums    map[string][]string // every enum field's values
@@ -48,7 +50,7 @@ func readSchema(desc record) (schema, error) {
 	if s.types, err = enumValues(desc, "Type"); err != nil {
 		return schema{}, err
 	}
-	if s.priority, err = enumValues(desc, "Priority"); err != nil {
+	if s.priority, s.prange, err = readPriority(desc); err != nil {
 		return schema{}, err
 	}
 
@@ -89,6 +91,53 @@ func readSchema(desc record) (schema, error) {
 		}
 	}
 	return s, nil
+}
+
+// priorityRange is a Priority typed as recutils' range, with the end
+// %ptah_urgent names as most urgent.
+type priorityRange struct{ min, max, urgent int }
+
+// readPriority accepts an enum, whose declared order is its urgency, or a
+// range, whose direction %ptah_urgent declares: on a 1-100 scale people
+// split on whether 1 or 100 is most urgent, so ptah doesn't guess. Without
+// the directive the low end is most urgent, as P0 is.
+func readPriority(desc record) ([]string, *priorityRange, error) {
+	urgent := strings.TrimSpace(desc.get("%ptah_urgent"))
+	kind, rest, _ := strings.Cut(typeOf(desc, "Priority"), " ")
+	switch kind {
+	case "":
+		return nil, nil, nil
+	case "enum":
+		if urgent != "" {
+			return nil, nil, errors.New("%ptah_urgent: only for a range Priority; an enum's declared order is its urgency, most urgent first")
+		}
+		values, _ := enumDef(kind + " " + rest)
+		return values, nil, nil
+	case "range":
+		r := &priorityRange{}
+		bounds := strings.Fields(rest)
+		var errs [2]error
+		switch len(bounds) {
+		case 1: // recutils: "range MAX" means 0 to MAX
+			r.max, errs[0] = strconv.Atoi(bounds[0])
+		case 2:
+			r.min, errs[0] = strconv.Atoi(bounds[0])
+			r.max, errs[1] = strconv.Atoi(bounds[1])
+		}
+		if len(bounds) == 0 || len(bounds) > 2 || errors.Join(errs[:]...) != nil {
+			return nil, nil, fmt.Errorf("%%type: Priority range %s: ptah needs whole-number bounds, like range 1 100", rest)
+		}
+		r.urgent = r.min
+		if urgent != "" {
+			n, err := strconv.Atoi(urgent)
+			if err != nil || n != r.min && n != r.max {
+				return nil, nil, fmt.Errorf("%%ptah_urgent: %q must be one end of the Priority range: %d or %d", urgent, r.min, r.max)
+			}
+			r.urgent = n
+		}
+		return nil, r, nil
+	}
+	return nil, nil, errors.New("Priority must be an enum or a range, e.g. %type: Priority enum P0 P1 P2 P3 P4 or %type: Priority range 1 100")
 }
 
 // enumValues returns nil if the field has no %type.
@@ -153,8 +202,15 @@ func (s schema) rank(status string) int { return slices.Index(s.statuses, status
 
 func (s schema) isClosed(status string) bool { return s.rank(status) >= s.closed }
 
-// urgency ranks by declared Priority order; unset sorts after every value.
+// urgency ranks by declared Priority order, or a range's distance from its
+// urgent end; unset sorts after every value.
 func (s schema) urgency(t record) int {
+	if r := s.prange; r != nil {
+		if n, ok := r.parse(t.priority()); ok {
+			return max(n-r.urgent, r.urgent-n)
+		}
+		return r.max - r.min + 1
+	}
 	if i := slices.Index(s.priority, t.priority()); i >= 0 {
 		return i
 	}
@@ -162,12 +218,35 @@ func (s schema) urgency(t record) int {
 }
 
 // checkPriority refuses a priority the schema can't rank: one outside the
-// enum, or any at all in a file whose schema predates Priority.
+// enum or range, or any at all in a file whose schema predates Priority.
 func (s schema) checkPriority(p string) error {
-	if p != "" && s.priority == nil {
-		return errors.New("no Priority in the schema; add %type: Priority enum P0 P1 P2 P3 P4 to tasks.rec")
+	if p == "" {
+		return nil
+	}
+	if r := s.prange; r != nil {
+		if _, ok := r.parse(p); !ok {
+			return fmt.Errorf("unknown priority %q (%s)", p, s.priorityValues())
+		}
+		return nil
+	}
+	if s.priority == nil {
+		return errors.New("no Priority in the schema; add %type: Priority enum P0 P1 P2 P3 P4 (or range 1 100) to tasks.rec")
 	}
 	return oneOf("priority", p, s.priority)
+}
+
+// priorityValues describes what -P accepts, for help and errors; "" when
+// the schema has no Priority.
+func (s schema) priorityValues() string {
+	if r := s.prange; r != nil {
+		return fmt.Sprintf("%d-%d, %d most urgent", r.min, r.max, r.urgent)
+	}
+	return strings.Join(s.priority, ", ")
+}
+
+func (r *priorityRange) parse(p string) (int, bool) {
+	n, err := strconv.Atoi(p)
+	return n, err == nil && n >= r.min && n <= r.max
 }
 
 // checkValues refuses enum values next brings in that the schema doesn't
