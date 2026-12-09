@@ -318,6 +318,8 @@ func TestBump(t *testing.T) {
 		{"v1.2.3", "major", "v2.0.0"},
 		{"0.4.2", "major", "0.5.0"},
 		{"0.4.2", "minor", "0.4.3"},
+		{"1.2.0-rc.1", "patch", "1.2.0"},
+		{"v2.0.0-beta.2", "major", "v2.0.0"},
 	}
 	for _, c := range cases {
 		dir := newProject(t)
@@ -372,6 +374,27 @@ func TestReleaseRefuses(t *testing.T) {
 	mustThoth(t, dir, "release", "1.0.1-rc.1")
 	mustThoth(t, dir, "add", "fixed", "patch", "Another")
 	mustThoth(t, dir, "release", "1.0.1")
+	// A newer pre-release of an unreleased core is allowed, but stepping back
+	// to a pre-release of a version already released is not: 1.0.1 is final.
+	mustThoth(t, dir, "add", "fixed", "patch", "Yet more")
+	if out, err := thoth(t, dir, "release", "1.0.1-rc.2"); err == nil || !strings.Contains(out, "is older than 1.0.1") {
+		t.Errorf("release of a pre-release of an already-released version: want a refusal, got %v:\n%s", err, out)
+	}
+}
+
+// A pre-release sorts below the release it previews, so 1.2.0 goes above
+// 1.2.0-rc.1, not below. The ordering check reads this off older().
+func TestPreReleaseOrdering(t *testing.T) {
+	dir := newProject(t)
+	changelog := filepath.Join(dir, "CHANGELOG.md")
+	e2e.Write(t, changelog, "# Changelog\n\n## [1.2.0] - 2026-02-01\n\n## [1.2.0-rc.1] - 2026-01-20\n")
+	if out := mustThoth(t, dir, "check"); !strings.Contains(out, "no problems") {
+		t.Errorf("a release above its pre-release is the right order:\n%s", out)
+	}
+	e2e.Write(t, changelog, "# Changelog\n\n## [1.2.0-rc.1] - 2026-01-20\n\n## [1.2.0] - 2026-02-01\n")
+	if out, err := thoth(t, dir, "check"); err == nil || !strings.Contains(out, "1.2.0 is listed below 1.2.0-rc.1") {
+		t.Errorf("a pre-release above its release should be flagged as older, got %v:\n%s", err, out)
+	}
 }
 
 func TestLinkedHeadings(t *testing.T) {

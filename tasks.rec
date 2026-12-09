@@ -30,12 +30,14 @@ Label: ra
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: xvbb
 Title: ra check reports broken ADR links in the body
-Status: ToDo
+Status: Done
 Type: Bug
 Priority: 2
 Parent: 34qh
 Description: README promises check reports broken links, but check.go only follows status-line links. Repro: append [ADR-0009](0009-gone.md) to an ADR; ra check says no problems. Report every markdown link to an NNNN-*.md that isn't in the set.
 Label: ra
+Note: 2026-12-09 22:27 check now scans ADR bodies for links to NNNN-*.md files absent from the set; external URLs and anchors are skipped
+Closed: Wed, 09 Dec 2026 22:27:07 +1100
 
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: ws49
@@ -68,12 +70,14 @@ Label: thoth
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: qdx2
 Title: thoth bumps from pre-release versions
-Status: ToDo
+Status: Done
 Type: Bug
 Priority: 3
 Parent: 9q5q
 Description: Newest 1.2.0-rc.1: bare thoth release and thoth ls fail with isn't MAJOR.MINOR.PATCH. nextVersion needs to strip the pre-release (rc to final is a release of the core version), and older() needs semver pre-release precedence; see its ponytail.
 Label: thoth
+Note: 2026-12-09 22:27 nextVersion promotes a pre-release to its core (1.2.0-rc.1 -> 1.2.0); older() gained semver pre-release precedence
+Closed: Wed, 09 Dec 2026 22:27:07 +1100
 
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: x9r7

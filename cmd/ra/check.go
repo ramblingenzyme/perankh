@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -37,8 +38,33 @@ func (s *set) check() []string {
 		default:
 			report(a, "status %q isn't one of: %s", a.status, strings.Join(statuses, ", "))
 		}
+		s.checkBodyLinks(a, report)
 	}
 	return append(problems, s.sharedNumbers()...)
+}
+
+// checkBodyLinks reports a markdown link in an ADR's body to an ADR-named
+// file (NNNN-title.md) that isn't in the set. README promises check finds
+// broken links, and renumber rewrites body links, so one to a file that was
+// never there is a defect, not just prose. Status-line links are checked
+// where they're parsed, so this reads only the body.
+func (s *set) checkBodyLinks(a *adr, report func(*adr, string, ...any)) {
+	for _, m := range linkTarget.FindAllStringSubmatch(a.body, -1) {
+		target := m[1]
+		// Only links to a file in the set count. Skip external URLs (a
+		// scheme or //host), anchors, and absolute paths, none of which
+		// name an ADR here.
+		if strings.ContainsRune(target, ':') || strings.HasPrefix(target, "/") || strings.HasPrefix(target, "#") {
+			continue
+		}
+		base := filepath.Base(target)
+		if !adrFile.MatchString(base) {
+			continue
+		}
+		if s.byName(strings.TrimSuffix(base, ".md")) == nil {
+			report(a, "links to %s, which isn't in %s", base, files.Display(s.dir))
+		}
+	}
 }
 
 func (s *set) checkReplacement(a *adr, report func(*adr, string, ...any)) {

@@ -40,6 +40,7 @@ type adr struct {
 	digits  string // the number as written, so a rewrite keeps its padding
 	title   string
 	status  string // quotes stripped; "" when the frontmatter has none
+	body    string // content after the frontmatter, where a body link can hide
 	content string
 }
 
@@ -141,6 +142,7 @@ func (a *adr) parse(content string) {
 	a.content = content
 	front, body := frontmatter.Split(content)
 	a.status, _ = frontmatter.Get(front, "status")
+	a.body = body
 	a.title = ""
 	for line := range strings.Lines(body) {
 		if t, ok := strings.CutPrefix(line, "# "); ok {

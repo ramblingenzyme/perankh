@@ -151,6 +151,7 @@ func TestCheck(t *testing.T) {
 	write(t, dir, "0010-amended.md", "---\nstatus: amended by [ADR-0011](0011-amends.md), [ADR-0006](0006-rejected.md), [ADR-0098](0098-gone.md)\n---\n# Amended\n")
 	write(t, dir, "0011-amends.md", "---\nstatus: accepted\n---\n# Amends\n")
 	write(t, dir, "0012-amended-bare.md", "---\nstatus: amended by ADR-0011\n---\n# Amended bare\n")
+	write(t, dir, "0013-body-links.md", "---\nstatus: accepted\n---\n# Body links\n\nSee [gone](0099-nope.md), [here](0011-amends.md), and [site](https://example.com/1-2.md).\n")
 
 	out, err := ra(t, dir, "check")
 	if err == nil {
@@ -168,7 +169,8 @@ func TestCheck(t *testing.T) {
 		"0010-amended.md: amended by 0006-rejected, which was rejected",
 		"0010-amended.md: amended by 0098-gone.md, which isn't in",
 		"0012-amended-bare.md: status \"amended by ADR-0011\" must link each amending ADR",
-		"11 problems",
+		"0013-body-links.md: links to 0099-nope.md, which isn't in",
+		"12 problems",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("check output lacks %q:\n%s", want, out)
@@ -176,6 +178,11 @@ func TestCheck(t *testing.T) {
 	}
 	if strings.Contains(out, "0006-rejected.md") {
 		t.Errorf("check flagged a quoted status:\n%s", out)
+	}
+	// A body link to an ADR in the set, and an external URL that happens to
+	// match the ADR filename shape, are both fine and must not be reported.
+	if strings.Contains(out, "1-2.md") || strings.Contains(out, "links to 0011-amends.md") {
+		t.Errorf("check flagged a valid body link or an external URL:\n%s", out)
 	}
 }
 
@@ -244,19 +251,20 @@ func TestPrime(t *testing.T) {
 			t.Errorf("prime's guidance doesn't mention %q", w)
 		}
 	}
-	for _, w := range []string{"0002-use-sqlite.md", "Use SQLite        proposed", "Cache in process",
-		"Cache size        amended by [ADR-0006](0006-cache-ttl.md)", "Cache TTL"} {
+	// The directory once, then a number per ADR rather than its path.
+	for _, w := range []string{" in docs/adr\n", "0002  Use SQLite        proposed", "Cache in process",
+		"0005  Cache size        amended by ADR-0006\n", "Cache TTL"} {
 		if !strings.Contains(inForce, w) {
 			t.Errorf("decisions in force lack %q:\n%s", w, inForce)
 		}
 	}
-	for _, w := range []string{"Use Postgres", "Tried Redis"} {
+	for _, w := range []string{"Use Postgres", "Tried Redis", ".md"} {
 		if strings.Contains(inForce, w) {
 			t.Errorf("decisions in force list %q, which isn't in force:\n%s", w, inForce)
 		}
 	}
 
-	if out := mustRA(t, project(t), "prime"); !strings.HasSuffix(out, "# Decisions in force or proposed\n(none)\n") {
+	if out := mustRA(t, project(t), "prime"); !strings.HasSuffix(out, "# Decisions in force or proposed, in docs/adr\n(none)\n") {
 		t.Errorf("prime with no ADRs:\n%s", out)
 	}
 }
