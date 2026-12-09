@@ -1,4 +1,4 @@
-module thoth
+module perankh
 
 go 1.27.4
 

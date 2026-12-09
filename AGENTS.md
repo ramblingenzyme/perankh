@@ -1,6 +1,6 @@
 # AGENTS.md
 
-thoth holds two tools that share no code: ptah (`cmd/ptah`), a task tracker
+perankh holds two tools that share no code: ptah (`cmd/ptah`), a task tracker
 over a GNU recutils file, and ra (`cmd/ra`), for MADR decision records.
 Read [`docs/architecture.html`](docs/architecture.html) for how the code is
 laid out, and [`docs/adr/`](docs/adr/) for why.

@@ -1,4 +1,4 @@
-# thoth
+# perankh
 
 Plain-text project memory that people and agents keep together, committed
 with the code it describes:
