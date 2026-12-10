@@ -125,8 +125,9 @@ func runEditor(path string) error {
 	if editor == "" {
 		editor = "vi"
 	}
-	// Through sh so EDITOR can carry arguments, e.g. "code -w".
-	c := exec.Command("sh", "-c", editor+` "$1"`, "sh", path) //nolint:gosec // running the user's $EDITOR is the point
+	// Through sh so EDITOR can carry arguments, e.g. "code -w". Running the
+	// user's own $EDITOR is the whole point, so exec on a built command is intended.
+	c := exec.Command("sh", "-c", editor+` "$1"`, "sh", path)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return c.Run()
 }
