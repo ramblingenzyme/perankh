@@ -124,8 +124,10 @@ thoth notes 1.3.0                        # a released section's body, for gh rel
   name.
 - **Released sections** are history. `check` compares each with
   `CHANGELOG.md` at the git tag named by its version, and reports edits;
-  a correction goes in a new change. `thoth notes VERSION` prints such a
-  section's body for `gh release create --notes-file`.
+  a correction goes in a new change. Since that guard needs a tag, `release`
+  prints the next step: `git tag VERSION` (or `gh release create VERSION
+  --notes-file <(thoth notes VERSION)`, where `thoth notes` prints the
+  section's body).
 
 For agents, `thoth onboard` and `thoth prime` work as ptah's do.
 

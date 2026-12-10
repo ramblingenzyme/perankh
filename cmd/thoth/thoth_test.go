@@ -147,8 +147,15 @@ func TestRelease(t *testing.T) {
 	}
 
 	mustThoth(t, dir, "add", "security", "patch", "A hole")
-	if out := mustThoth(t, dir, "release"); !strings.Contains(out, "released 1.0.1 with 1 change") {
+	out := mustThoth(t, dir, "release")
+	if !strings.Contains(out, "released 1.0.1 with 1 change") {
 		t.Errorf("release without a version after 1.0.0 with a patch change:\n%s", out)
+	}
+	// A real release names the next steps, so check's edited-since-tag guard
+	// can work: tag it, or publish with gh using the notes the tool prints.
+	if !strings.Contains(out, "git tag v1.0.1") ||
+		!strings.Contains(out, "gh release create v1.0.1 --notes-file <(thoth notes 1.0.1)") {
+		t.Errorf("release should print the tag/gh next steps:\n%s", out)
 	}
 	got := e2e.Read(t, changelog)
 	if !strings.HasPrefix(got, "# Changelog\n\n## [1.0.1] - "+today+"\n\n### Security\n\n- A hole\n\n## [1.0.0]") {

@@ -468,7 +468,9 @@ changesets. <code>release</code> without a version bumps the newest by the large
 change renders as <strong>Breaking:</strong>, since grouping by category would otherwise hide it.</li>
 <li><strong>Released sections are history.</strong> <code>release</code> writes the new
 changelog before deleting any change, so a failure leaves the files to retry with, and the
-version check stops a retry from listing them twice. <code>check</code> reads
+version check stops a retry from listing them twice. It then prints the tag next steps
+(<code>git tag</code>, or <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>),
+since a section only gets the edited-since-tag check once it has a tag. <code>check</code> reads
 <code>CHANGELOG.md</code> at the git tag named by each version and compares that section,
 ignoring Keep a Changelog's link lines, which a hand-kept file extends at every release.</li>
 </ul>

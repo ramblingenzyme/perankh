@@ -118,6 +118,11 @@ func cmdRelease(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelog()))
+	tag := "v" + strings.TrimPrefix(version, "v")
+	fmt.Fprintf(out, "now tag it, so thoth check guards the section against edits:\n"+
+		"  git tag %s && git push --tags\n"+
+		"  gh release create %s --notes-file <(thoth notes %s)\n"+
+		"then git fetch --tags\n", tag, tag, version)
 	return nil
 }
 
