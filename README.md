@@ -110,6 +110,7 @@ thoth add fixed patch Login no longer loops   # changes/fixed/login-no-longer-lo
 thoth add changed major Timeout is now 30s    # breaking: rendered as such
 thoth ls                                 # pending changes and the next version
 thoth release                            # bump the newest version; or release 1.0.0
+thoth release -n                          # preview the section a release would write
 thoth check                              # malformed entries, edited released sections
 ```
 

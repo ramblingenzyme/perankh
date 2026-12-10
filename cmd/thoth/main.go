@@ -20,7 +20,7 @@ var tool = cli.Tool{
 	Commands: []cli.Command{
 		{Name: "add", Args: "<category> <bump> text", Summary: "write an unreleased change, print its path", Run: cmdAdd},
 		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: cmdLs},
-		{Name: "release", Args: "[version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest", Run: cmdRelease},
+		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing", Run: cmdRelease},
 		{Name: "check", Args: "", Summary: "report malformed changes and misordered releases", Run: cmdCheck},
 		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: cmdPrime},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up thoth in a repository", Run: cmdOnboard},
@@ -91,14 +91,26 @@ func (p *project) list(out io.Writer) error {
 }
 
 func cmdRelease(args []string, out io.Writer) error {
-	if len(args) > 1 {
+	preview := false
+	var rest []string
+	for _, a := range args {
+		if a == "-n" {
+			preview = true
+			continue
+		}
+		rest = append(rest, a)
+	}
+	if len(rest) > 1 {
 		return cli.ErrUsage
 	}
 	p, err := openProject()
 	if err != nil {
 		return err
 	}
-	version, err := p.release(strings.Join(args, ""))
+	if preview {
+		return p.preview(strings.Join(rest, ""), out)
+	}
+	version, err := p.release(strings.Join(rest, ""))
 	if err != nil {
 		return err
 	}

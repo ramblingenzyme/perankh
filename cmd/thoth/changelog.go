@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -109,35 +110,9 @@ func (c *changelog) find(version string) (int, bool) {
 // fails, the files left over show up in thoth ls, and the version check
 // stops a second release from listing them twice.
 func (p *project) release(version string) (string, error) {
-	if len(p.changes) == 0 {
-		return "", errors.New("no unreleased changes to release; record one with thoth add <category> <bump> text")
-	}
-	if problems := p.changeProblems(); len(problems) > 0 {
-		return "", fmt.Errorf("fix these changes first:\n  %s", strings.Join(problems, "\n  "))
-	}
-	c, err := p.readChangelog()
+	version, c, err := p.plan(version)
 	if err != nil {
 		return "", err
-	}
-	if c.unreleased > 0 {
-		return "", errors.New(c.unreleasedProblem())
-	}
-	if version == "" {
-		if len(c.releases) == 0 {
-			return "", fmt.Errorf("%s has no release to bump from; name the first version, like thoth release 0.1.0", files.Display(c.path))
-		}
-		if version, err = nextVersion(c.releases[0].version, p.pending()); err != nil {
-			return "", err
-		}
-	}
-	if _, ok := numbers(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
-		return "", fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
-	}
-	if i, ok := c.find(version); ok {
-		return "", fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
-	}
-	if len(c.releases) > 0 && older(version, c.releases[0].version) {
-		return "", fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
 	}
 	if err := p.declare(); err != nil {
 		return "", err
@@ -163,6 +138,56 @@ func (p *project) release(version string) (string, error) {
 		return "", fmt.Errorf("released %s, but couldn't delete these changes; delete them by hand:\n  %s", version, strings.Join(left, "\n  "))
 	}
 	return version, nil
+}
+
+// preview prints the section a release of version would write, without
+// writing it, creating changes/categories or deleting any change. It runs
+// the same checks as release, so it refuses exactly what release would.
+func (p *project) preview(version string, out io.Writer) error {
+	version, _, err := p.plan(version)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, p.section(version, time.Now().Format(time.DateOnly)))
+	return nil
+}
+
+// plan validates a release of version and resolves the version to write,
+// bumping the newest when version is empty. It reads the changelog but
+// changes nothing on disk: release goes on to write it, preview just shows
+// what would be written.
+func (p *project) plan(version string) (string, *changelog, error) {
+	if len(p.changes) == 0 {
+		return "", nil, errors.New("no unreleased changes to release; record one with thoth add <category> <bump> text")
+	}
+	if problems := p.changeProblems(); len(problems) > 0 {
+		return "", nil, fmt.Errorf("fix these changes first:\n  %s", strings.Join(problems, "\n  "))
+	}
+	c, err := p.readChangelog()
+	if err != nil {
+		return "", nil, err
+	}
+	if c.unreleased > 0 {
+		return "", nil, errors.New(c.unreleasedProblem())
+	}
+	if version == "" {
+		if len(c.releases) == 0 {
+			return "", nil, fmt.Errorf("%s has no release to bump from; name the first version, like thoth release 0.1.0", files.Display(c.path))
+		}
+		if version, err = nextVersion(c.releases[0].version, p.pending()); err != nil {
+			return "", nil, err
+		}
+	}
+	if _, ok := numbers(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
+		return "", nil, fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
+	}
+	if i, ok := c.find(version); ok {
+		return "", nil, fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
+	}
+	if len(c.releases) > 0 && older(version, c.releases[0].version) {
+		return "", nil, fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
+	}
+	return version, c, nil
 }
 
 // section renders the release in Keep a Changelog's format. Grouping by

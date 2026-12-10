@@ -40,16 +40,6 @@ Note: 2026-12-09 22:27 check now scans ADR bodies for links to NNNN-*.md files a
 Closed: Wed, 09 Dec 2026 22:27:07 +1100
 
 Created: Wed, 09 Dec 2026 15:42:38 +1100
-Id: ws49
-Title: ra new uses the project adr-template.md when present
-Status: ToDo
-Type: Task
-Priority: 7
-Parent: 34qh
-Description: template.md is embedded; loadSet already skips adr-template.md in the ADR directory but create never uses it. Use it when present, with the same {date} {title} {context} placeholders, and say so in ra onboard.
-Label: ra
-
-Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: 43gh
 Title: ra ls lists ADRs with title and status
 Status: ToDo
@@ -120,12 +110,14 @@ Label: design
 Created: Wed, 09 Dec 2026 15:42:49 +1100
 Id: 3yyj
 Title: thoth release -n prints the section without writing
-Status: ToDo
+Status: Done
 Type: Task
 Priority: 5
 Parent: 9q5q
 Description: ls shows the next version but not the section release would write; today the only preview is release then git checkout. Print p.section(...) without writing or deleting.
 Label: thoth
+Note: 2026-12-10 15:05 release -n prints the would-be section via a shared plan(); changes nothing on disk
+Closed: Thu, 10 Dec 2026 15:05:40 +1100
 
 Created: Wed, 09 Dec 2026 15:42:49 +1100
 Id: qbnb

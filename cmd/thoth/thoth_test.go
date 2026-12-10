@@ -166,6 +166,45 @@ func TestRelease(t *testing.T) {
 	}
 }
 
+// release -n shows the section a release would write and changes nothing:
+// no CHANGELOG.md edit, no deleted changes, no changes/categories created.
+func TestReleasePreview(t *testing.T) {
+	dir := newProject(t)
+	changelog := filepath.Join(dir, "CHANGELOG.md")
+	e2e.Write(t, changelog, "# Changelog\n\n## [1.0.0] - 2026-01-01\n")
+	// A hand-written change, so thoth never declares changes/categories: a
+	// real release would create it, preview must not.
+	e2e.Write(t, filepath.Join(dir, "changes", "added", "bulk-import.md"), "---\nbump: minor\n---\nBulk import\n")
+	before := e2e.Read(t, changelog)
+
+	out := mustThoth(t, dir, "release", "-n", "1.1.0")
+	today := time.Now().Format(time.DateOnly)
+	want := "## [1.1.0] - " + today + "\n\n### Added\n\n- Bulk import\n"
+	if out != want {
+		t.Errorf("release -n 1.1.0 printed:\n%s\nwant:\n%s", out, want)
+	}
+
+	// Bare -n resolves the next version the same way a bare release would.
+	if out := mustThoth(t, dir, "release", "-n"); !strings.Contains(out, "## [1.1.0] - ") {
+		t.Errorf("bare release -n should resolve the next version:\n%s", out)
+	}
+
+	if got := e2e.Read(t, changelog); got != before {
+		t.Errorf("release -n changed CHANGELOG.md:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "changes", "added", "bulk-import.md")); err != nil {
+		t.Errorf("release -n deleted the change: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "changes", "categories")); !os.IsNotExist(err) {
+		t.Errorf("release -n wrote changes/categories, which only a real release declares")
+	}
+
+	// A version a release would refuse, -n refuses the same way.
+	if out, err := thoth(t, dir, "release", "-n", "0.5.0"); err == nil || !strings.Contains(out, "is older than") {
+		t.Errorf("release -n of an older version: want the same refusal as release, got %v:\n%s", err, out)
+	}
+}
+
 func TestHelp(t *testing.T) {
 	dir := newProject(t)
 	if out, err := thoth(t, dir, "add", "-h"); err == nil || !strings.Contains(out, "usage: thoth add <category> <bump> text") {
