@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 const (
@@ -210,6 +210,13 @@ func (d *db) transaction(fn func(tx *db) error) error {
 		if err := fn(tx); err != nil {
 			return err
 		}
+		written, err := os.ReadFile(tmp)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(tmp, []byte(restoreComments(string(data), string(written))), 0o600); err != nil {
+			return err
+		}
 		if _, err := tool("recfix", tmp); err != nil {
 			// Positions in the scratch copy mean nothing to the user.
 			pos := regexp.MustCompile(regexp.QuoteMeta(tmp) + `:\d+: `)
@@ -224,6 +231,20 @@ func (d *db) transaction(fn func(tx *db) error) error {
 		}
 		return nil
 	})
+}
+
+var commentBlock = regexp.MustCompile(`(?m)(?:^#.*\n){2,}`)
+
+// restoreComments splits comments back into lines: recutils joins each
+// block's into one whenever it writes a file. was is the file before the
+// write, now after it.
+func restoreComments(was, now string) string {
+	now = "\n" + now // so a comment on the first line also follows a newline
+	for _, block := range commentBlock.FindAllString(was, -1) {
+		joined := strings.ReplaceAll(block, "\n", "") + "\n"
+		now = strings.Replace(now, "\n"+joined, "\n"+block, 1)
+	}
+	return now[1:]
 }
 
 // change turns task id into next under the rules every task write follows:

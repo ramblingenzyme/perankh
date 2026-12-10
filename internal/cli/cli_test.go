@@ -34,7 +34,7 @@ func TestRun(t *testing.T) {
 		out  string
 		err  string
 	}{
-		{nil, "", "usage: tool <command> [args]\n\n  echo text  print text\n  fail       always fail\n\ntext is anything"},
+		{nil, "", "usage: tool <command> [args]\n       tool -v | --version\n\n  echo text  print text\n  fail       always fail\n\ntext is anything"},
 		{[]string{"nope"}, "", "unknown command \"nope\"\nusage: tool <command>"},
 		{[]string{"echo", "-h"}, "", "usage: tool echo text\nprint text"},
 		{[]string{"echo", "--help"}, "", "usage: tool echo text\nprint text"},
@@ -65,12 +65,21 @@ func TestRunWithFlags(t *testing.T) {
 	flagged := tool("")
 	flagged.Flags = true
 	for _, c := range []struct{ args, want string }{
-		{"", "usage: tool <command> [flags] [args]\n\n  echo text"},
+		{"", "usage: tool <command> [flags] [args]\n       tool -v | --version\n\n  echo text"},
 		{"echo", "usage: tool echo text\ntool echo -h for details"},
 		{"fail -h", "failed"},
 	} {
 		if err := flagged.Run(strings.Fields(c.args), io.Discard); err == nil || !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("Run(%q) = %v, want an error starting %q", c.args, err, c.want)
+		}
+	}
+}
+
+func TestVersion(t *testing.T) {
+	for _, arg := range []string{"-v", "-version", "--version"} {
+		var out strings.Builder
+		if err := tool("").Run([]string{arg}, &out); err != nil || len(strings.Fields(out.String())) < 2 || !strings.HasPrefix(out.String(), "tool ") {
+			t.Errorf("Run(%q) = %v, printed %q, want the tool's name and version", arg, err, out.String())
 		}
 	}
 }

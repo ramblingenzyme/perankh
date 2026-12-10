@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"perankh/internal/cli"
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 var tool = cli.Tool{

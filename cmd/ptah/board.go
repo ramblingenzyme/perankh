@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/term"
 
-	"perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 const (

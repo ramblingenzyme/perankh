@@ -245,6 +245,8 @@ calls land whole or not at all:</p>
 <li>Copy <code>tasks.rec</code> to a scratch file in the same directory.</li>
 <li>Run the change against the copy, as recutils calls (<code>recins</code>,
 <code>recset</code>, <code>recdel</code>).</li>
+<li>Put comments back on separate lines (<code>restoreComments</code>): recutils joins
+each block into one line whenever it writes.</li>
 <li><code>recfix</code> the copy, and re-run <code>violations</code> on it.</li>
 <li>Refuse if recfix fails, or if the change <em>adds</em> a violation (one already present
 before is tolerated, so repairs aren't blocked by unrelated damage).</li>

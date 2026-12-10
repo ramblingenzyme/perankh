@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 // Views of the task graph. tree reads it as goals and what they need, in

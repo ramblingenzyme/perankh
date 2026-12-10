@@ -14,10 +14,12 @@ Needs GNU recutils on `$PATH`, and git for `ptah fix -write`. Unix-like
 systems only.
 
 ```sh
-go install ./cmd/ptah
-go install ./cmd/ra   # optional, for decision records
-go install ./cmd/thoth # optional, for the changelog
+go install github.com/ramblingenzyme/perankh/cmd/ptah@latest
+go install github.com/ramblingenzyme/perankh/cmd/ra@latest    # optional, for decision records
+go install github.com/ramblingenzyme/perankh/cmd/thoth@latest # optional, for the changelog
 ```
+
+Each prints its version with `-v` or `--version`.
 
 ## Tasks
 

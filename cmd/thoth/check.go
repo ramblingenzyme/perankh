@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 // check lists what would make a release come out wrong: a change that

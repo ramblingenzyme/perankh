@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 // pending returns the largest bump the unreleased changes ask for, or ""

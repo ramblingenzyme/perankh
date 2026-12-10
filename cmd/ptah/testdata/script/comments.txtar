@@ -1,0 +1,15 @@
+# recutils squashes a comment's lines into one on every write; ptah keeps them
+# apart, wherever the comment is.
+ptah init
+let x ptah add x
+let y ptah add y
+exec sed -i 's/^%key: Id$/# schema one\n# schema two\n&/; s/^Title: x$/# task one\n# task two\n&/' tasks.rec
+let z ptah add z
+ptah start $x
+ptah link $x blocked-by $y
+ptah rm $y
+ptah close $z
+ptah archive
+grep -count=1 '^# Task database for ptah\. .*: edit it\n# freely\.\n# Status: ' tasks.rec
+grep -count=1 '^# schema one\n# schema two\n%key: Id\n' tasks.rec
+grep -count=1 '^# task one\n# task two\nTitle: x\n' tasks.rec

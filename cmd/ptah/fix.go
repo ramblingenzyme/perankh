@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 // cmdFix reports every problem in tasks.rec. With -write it repairs what has

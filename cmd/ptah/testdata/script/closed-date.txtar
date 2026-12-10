@@ -15,6 +15,18 @@ env EDITOR='sh '$WORK/editor.sh VISUAL= PTAH_EDIT_NO_TTY=1
 ptah edit $x
 grep '^Closed: Mon, 01 Jan 2024 09:00:00 \+0000$' tasks.rec
 
+# A hand-written date is a local day: west of UTC, where its UTC midnight
+# falls on the day before, the date filters still find it.
+env TZ=America/Los_Angeles
+let y ptah add local day
+ptah close $y
+exec recset -t Task -e 'Title = "local day"' -f Closed -s 2026-06-15 tasks.rec
+grep '^Closed: 2026-06-15$' tasks.rec
+ptah ls -a -closed 2026-06-15
+stdout 'local day'
+ptah ls -a -closed 2026-06-14
+! stdout 'local day'
+
 -- editor.sh --
 sed -i 's/^Status: .*/Status: Done/' "$1"
 echo 'Closed: Mon, 01 Jan 2024 09:00:00 +0000' >> "$1"

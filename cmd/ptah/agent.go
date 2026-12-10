@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 //go:embed prime.tmpl

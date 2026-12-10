@@ -52,9 +52,6 @@ func readSchema(desc record) (schema, error) {
 	}
 
 	closed := strings.TrimSpace(desc.get("%ptah_closed"))
-	if closed == "" && desc.get("%rt_closed") != "" {
-		return schema{}, errors.New(`this tasks.rec is from before rt was renamed ptah; rename its directives: sed -i 's/%rt_/%ptah_/' tasks.rec`)
-	}
 	s.closed = slices.Index(s.statuses, closed)
 	if s.closed < 0 {
 		return schema{}, fmt.Errorf("%%ptah_closed: %q is not a Status value", closed)

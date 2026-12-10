@@ -1,5 +1,7 @@
 # Every command answers -h with its usage and summary, in a project or not.
 # Inside one, flag descriptions list the project's own values.
+ptah --version
+stdout '^ptah .'
 mkdir project
 cd project
 ptah init

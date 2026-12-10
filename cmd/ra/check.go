@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 // check lists what would mislead a reader: a status ra can't classify, a

@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"text/tabwriter"
 
-	"perankh/internal/cli"
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/cli"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 //go:embed prime.tmpl

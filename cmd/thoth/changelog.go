@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 const newChangelog = "# Changelog\n"

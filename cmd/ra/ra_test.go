@@ -5,7 +5,7 @@ import (
 
 	"github.com/rogpeppe/go-internal/testscript"
 
-	"perankh/internal/e2e"
+	"github.com/ramblingenzyme/perankh/internal/e2e"
 )
 
 func TestMain(m *testing.M) {

@@ -52,9 +52,3 @@ exec sed 's/^%type: Priority enum P0 P1 P2 P3 P4$/%type: Priority enum P0 P1 P2 
 cp stdout tasks.rec
 ! ptah ls
 stderr '%ptah_urgent: only for a range Priority'
-
-# rt's directives name the migration.
-exec sed 's/%ptah_/%rt_/' clean.rec
-cp stdout tasks.rec
-! ptah ls
-stderr 'sed -i ''s/%rt_/%ptah_/'' tasks.rec'

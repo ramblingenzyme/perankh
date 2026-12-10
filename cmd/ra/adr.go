@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"perankh/internal/files"
-	"perankh/internal/frontmatter"
+	"github.com/ramblingenzyme/perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/frontmatter"
 )
 
 // adrDirs are where repositories usually keep ADRs, ra's default first:

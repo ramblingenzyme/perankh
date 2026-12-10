@@ -3,10 +3,12 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -45,11 +47,16 @@ func (t *Tool) Main() int {
 	return 0
 }
 
-// Run runs the command args[0] names with the rest of args. With no
-// arguments or an unknown command, the error lists every command.
+// Run runs the command args[0] names with the rest of args, or prints the
+// version for -v or --version. With no arguments or an unknown command, the error
+// lists every command.
 func (t *Tool) Run(args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(t.usage())
+	}
+	if slices.Contains([]string{"-v", "-version", "--version"}, args[0]) {
+		fmt.Fprintln(out, t.Name, version())
+		return nil
 	}
 	i := slices.IndexFunc(t.Commands, func(c Command) bool { return c.Name == args[0] })
 	if i < 0 {
@@ -84,13 +91,23 @@ func Render(out io.Writer, text string, data any) error {
 	return template.Must(template.New("").Parse(text)).Execute(out, data)
 }
 
+// version is the module version Go stamps into the binary: the tag for go
+// install @v1.2.0, one derived from the commit for a build in the repository.
+func version() string {
+	v := ""
+	if info, ok := debug.ReadBuildInfo(); ok {
+		v = info.Main.Version
+	}
+	return cmp.Or(v, "(unknown version)")
+}
+
 func (t *Tool) usage() string {
 	var b strings.Builder
 	flags := ""
 	if t.Flags {
 		flags = "[flags] "
 	}
-	fmt.Fprintf(&b, "usage: %s <command> %s[args]\n\n", t.Name, flags)
+	fmt.Fprintf(&b, "usage: %s <command> %s[args]\n       %s -v | --version\n\n", t.Name, flags, t.Name)
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	for _, c := range t.Commands {
 		fmt.Fprintf(w, "  %s %s\t%s\n", c.Name, c.Args, c.Summary)

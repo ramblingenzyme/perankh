@@ -1,4 +1,4 @@
-module perankh
+module github.com/ramblingenzyme/perankh
 
 go 1.27.4
 

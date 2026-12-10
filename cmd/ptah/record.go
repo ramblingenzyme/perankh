@@ -115,10 +115,10 @@ const dateFormat = time.RFC1123Z
 var dateFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
 
 // recDate parses a date field (Created, Closed) through the accepted formats,
-// returning zero when it is empty or unreadable.
+// returning zero when it is empty or unreadable. A date without a zone is local.
 func recDate(t record, name string) time.Time {
 	for _, f := range dateFormats {
-		if at, err := time.Parse(f, t.get(name)); err == nil {
+		if at, err := time.ParseInLocation(f, t.get(name), time.Local); err == nil {
 			return at
 		}
 	}

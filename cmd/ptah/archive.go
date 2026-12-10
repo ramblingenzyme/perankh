@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 const archiveFile = "tasks-archive.rec"

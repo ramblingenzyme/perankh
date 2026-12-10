@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"perankh/internal/files"
-	"perankh/internal/frontmatter"
+	"github.com/ramblingenzyme/perankh/internal/files"
+	"github.com/ramblingenzyme/perankh/internal/frontmatter"
 )
 
 // changesDir holds one directory per category, one file per change. A file
