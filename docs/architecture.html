@@ -331,10 +331,13 @@ minus anything the task itself is part of), <code>visible</code> (open tasks, pl
 still holding open work beneath them). <code>ls</code>, <code>show</code> and
 <code>next</code> also print raw records with <code>-rec</code>, for scripts.</p>
 <p>The selection <code>ls</code> and <code>board</code> share is a <code>filter</code>
-(<code>main.go</code>): type, labels, parent, priority, and a case-insensitive text search
-(<code>-q</code>) over title and description. One <code>filterFlags</code> registers the flags
-for both commands, and <code>filter.match</code> is the single predicate, so a new filter
-option reaches both at once.</p>
+(<code>main.go</code>): type, labels, parent, priority, a case-insensitive text search
+(<code>-q</code>) over title and description, an equality match on any field the project adds
+(<code>-f</code> Name=value, any-of when a name repeats, all-of across names), and
+<code>Created</code>/<code>Closed</code> date ranges (<code>-created</code>/<code>-closed</code>
+as YYYY-MM-DD or <code>start..end</code>). One <code>filterFlags</code> registers them for both
+commands and <code>filter.match</code> is the single predicate, so a new option reaches both at
+once; <code>check</code> rejects a value that could only match nothing.</p>
 
 <h2 id="agents">10. Agents</h2>
 <p>ptah is built for one person or one agent at a time, not a swarm. It structures work that a

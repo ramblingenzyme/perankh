@@ -1225,6 +1225,87 @@ func TestUserFields(t *testing.T) {
 	}
 }
 
+// ls and board filter by a field the project adds (-f Name=value), and by
+// Created/Closed date bounds. Repeating one name is any-of; different names
+// all must match; a value or field that could only match nothing is refused.
+func TestFilterFieldsAndDates(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	path := filepath.Join(dir, dbFile)
+	data, err := os.ReadFile(path)
+	must(t, err)
+	extended := strings.Replace(string(data), "%auto: Created\n",
+		"%auto: Created\n%type: Area enum frontend backend\n%type: Owner line\n", 1)
+	if extended == string(data) {
+		t.Fatal("template's %auto line changed; update this test")
+	}
+	must(t, os.WriteFile(path, []byte(extended), 0o644))
+
+	be := addTask(t, dir, "-f", "Area=backend", "-f", "Owner=sam", "be")
+	fe := addTask(t, dir, "-f", "Area=frontend", "-f", "Owner=amy", "fe")
+	both := addTask(t, dir, "-f", "Area=backend", "-f", "Owner=amy", "both")
+	plain := addTask(t, dir, "plain")
+
+	ids := func(args ...string) []string {
+		got := listIDs(t, dir, append([]string{"ls"}, args...)...)
+		slices.Sort(got)
+		return got
+	}
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"-f", "Area=backend"}, []string{be, both}},
+		{[]string{"-f", "Area=backend", "-f", "Area=frontend"}, []string{be, fe, both}}, // same name: any-of
+		{[]string{"-f", "Owner=amy", "-f", "Area=backend"}, []string{both}},             // different names: all
+		{[]string{"-f", "Owner=nope"}, nil},
+		{[]string{"-f", "Area=backend", "-f", "Area=frontend", "-f", "Owner=amy"}, []string{fe, both}}, // (backend|frontend) & amy
+	} {
+		slices.Sort(c.want)
+		if got := ids(c.args...); !slices.Equal(got, c.want) {
+			t.Errorf("ls %v = %v, want %v", c.args, got, c.want)
+		}
+	}
+	// plain has no Area, so any -f Area excludes it.
+	if got := ids("-f", "Area=backend", "-f", "Area=frontend"); slices.Contains(got, plain) {
+		t.Errorf("-f Area matched the task with no Area (%s): %v", plain, got)
+	}
+	// board shares the same filter: only the frontend task's card remains.
+	if out := mustPtah(t, dir, "board", "-w", "60", "-f", "Area=frontend"); !strings.Contains(out, "fe") || strings.Contains(out, "both") || strings.Contains(out, "plain") {
+		t.Errorf("board -f Area=frontend should show only fe:\n%s", out)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-f", "Area=fronted"}, `unknown Area "fronted" (one of: frontend backend)`},
+		{[]string{"-f", "Status=Done"}, "use -s"},
+		{[]string{"-f", "Owner"}, "want Name=value"},
+		{[]string{"-f", "Arra=backend"}, "not a field you can filter"},
+	} {
+		if out, err := ptah(t, dir, append([]string{"ls"}, c.args...)...); err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("ls %v: err=%v, want %q in:\n%s", c.args, err, c.want, out)
+		}
+	}
+
+	// Date bounds. Everything was created today; close one so it has a Closed.
+	today := time.Now().Format(time.DateOnly)
+	mustPtah(t, dir, "close", be)
+	if got := ids("-a", "-closed", today+".."+today); !slices.Equal(got, []string{be}) {
+		t.Errorf("-closed today = %v, want just the closed task", got)
+	}
+	if got := ids("-a", "-closed", "2000-01-01..2000-12-31"); len(got) != 0 {
+		t.Errorf("-closed 2000 listed %v, want none", got)
+	}
+	if got := ids("-created", ".."+today); len(got) != 3 { // plain, fe, both still open
+		t.Errorf("-created up to today = %v, want the 3 open tasks", got)
+	}
+	if out, err := ptah(t, dir, "ls", "-created", "nonsense"); err == nil || !strings.Contains(out, "want YYYY-MM-DD") {
+		t.Errorf("bad -created bound: err=%v:\n%s", err, out)
+	}
+}
+
 func TestNotes(t *testing.T) {
 	dir := t.TempDir()
 	mustPtah(t, dir, "init")

@@ -311,6 +311,40 @@ func (s schema) userFieldNames() []string {
 	return slices.DeleteFunc(slices.Clone(s.fields), func(n string) bool { return ownFields[n] != "" })
 }
 
+// ownFilter names the ls/board flag that selects an own field, so -f on one
+// says where to look instead. It parallels ownFields, whose hints are for
+// set (writes); here a filter has a dedicated flag.
+var ownFilter = map[string]string{
+	"Id":    "IDs are positional on show, mv and rm",
+	"Title": "use -q", "Description": "use -q", "Note": "use -q",
+	"Status": "use -s", "Type": "use -t", "Priority": "use -P",
+	"Label": "use -l", "Parent": "use -p",
+	"Created": "use -created", "Closed": "use -closed",
+	"BlockedBy": "ptah next already skips blocked tasks", "Related": "ptah has no filter for it",
+}
+
+// checkFieldFilter rejects an -f that could only match nothing: malformed,
+// an own field (which has its own flag), a name the schema never declared,
+// or a value outside an enum's set. A typo deserves an error, not an empty
+// list.
+func (s schema) checkFieldFilter(ff fieldFilter) error {
+	var errs []error
+	for _, f := range ff {
+		switch {
+		case f.value == "":
+			errs = append(errs, fmt.Errorf("-f %q: want Name=value", f.name))
+		case ownFilter[f.name] != "":
+			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", f.name, ownFilter[f.name]))
+		case !slices.Contains(s.fields, f.name):
+			errs = append(errs, fmt.Errorf("-f %s: not a field you can filter (filterable: %s); declare it in tasks.rec first, e.g. %%type: %s line",
+				f.name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), f.name))
+		default:
+			errs = append(errs, oneOf(f.name, f.value, s.enums[f.name]))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // explainWrite adds the declared types of the -f fields to a failed write's
 // error, because recutils' errors, like "invalid integer", don't name the
 // field.

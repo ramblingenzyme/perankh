@@ -157,13 +157,15 @@ Closed: Fri, 11 Dec 2026 08:34:37 +1100
 Created: Wed, 09 Dec 2026 15:42:49 +1100
 Id: 3shy
 Title: ptah ls and board filter by fields the project adds
-Status: ToDo
+Status: Done
 Type: Task
 Priority: 9
 Parent: tfjt
 Description: ADR 0008 lets -f set schema fields but nothing filters on them. Add -f Name=value to filter, and Created/Closed bounds. Builds on the -q change to filter.
 Label: ptah
 BlockedBy: rajc
+Note: 2026-12-11 08:57 ls/board gained -f Name=value (any-of per name, all-of across, enum-checked) and -created/-closed date ranges, via the shared filter seam
+Closed: Fri, 11 Dec 2026 08:57:53 +1100
 
 Created: Wed, 09 Dec 2026 15:54:00 +1100
 Id: jq5w

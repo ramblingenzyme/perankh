@@ -99,15 +99,19 @@ const dateFormat = time.RFC1123Z
 // ones; anything else sorts as undated.
 var closedFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
 
-// closedAt is zero for undated closes, from before ptah stamped Closed.
-func closedAt(t record) time.Time {
+// recDate parses a date field (Created, Closed) through the accepted formats,
+// returning zero when it is empty or unreadable.
+func recDate(t record, name string) time.Time {
 	for _, f := range closedFormats {
-		if at, err := time.Parse(f, t.closed()); err == nil {
+		if at, err := time.Parse(f, t.get(name)); err == nil {
 			return at
 		}
 	}
 	return time.Time{}
 }
+
+// closedAt is zero for undated closes, from before ptah stamped Closed.
+func closedAt(t record) time.Time { return recDate(t, "Closed") }
 
 // noteDateFormat leads each note: sortable, and short enough to read inline.
 const noteDateFormat = "2006-01-02 15:04"

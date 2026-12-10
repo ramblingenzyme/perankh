@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 //go:embed template.rec
@@ -297,8 +298,11 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 
 // filter is the task selection ls and board share.
 type filter struct {
-	typ, parent, priority, q string
-	labels                   listFlag
+	typ, parent, priority, q  string
+	labels                    listFlag
+	fields                    fieldFilter
+	created, closed           string
+	createdRange, closedRange dateRange
 }
 
 func filterFlags(fl *flag.FlagSet, d *db) *filter {
@@ -308,6 +312,9 @@ func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
 	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priorityValues()))
 	fl.StringVar(&f.q, "q", "", "only tasks whose title or description contains this text, ignoring case")
+	fl.Var(&f.fields, "f", "only tasks whose field equals this (Name=value, repeatable: same name is any-of, different names all must match)")
+	fl.StringVar(&f.created, "created", "", "only tasks created in this date range: YYYY-MM-DD, or start..end with either side open")
+	fl.StringVar(&f.closed, "closed", "", "only tasks closed in this date range (tasks with no Closed date are excluded)")
 	return f
 }
 
@@ -318,7 +325,18 @@ func (f *filter) check(d *db) error {
 		return err
 	}
 	if f.parent != "" {
-		_, err := d.task(f.parent)
+		if _, err := d.task(f.parent); err != nil {
+			return err
+		}
+	}
+	if err := d.checkFieldFilter(f.fields); err != nil {
+		return err
+	}
+	var err error
+	if f.createdRange, err = parseRange("-created", f.created); err != nil {
+		return err
+	}
+	if f.closedRange, err = parseRange("-closed", f.closed); err != nil {
 		return err
 	}
 	return nil
@@ -329,13 +347,89 @@ func (f *filter) match(t record) bool {
 		(f.parent == "" || t.parent() == f.parent) &&
 		(f.priority == "" || t.priority() == f.priority) &&
 		(f.q == "" || containsFold(t.title()+"\n"+t.description(), f.q)) &&
-		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) })
+		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) }) &&
+		f.fields.match(t) &&
+		f.createdRange.has(t, "Created") &&
+		f.closedRange.has(t, "Closed")
 }
 
 // containsFold reports whether s holds substr, ignoring case. Go's
 // strings.ContainsFold isn't a thing, so lowercase both.
 func containsFold(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+}
+
+// fieldFilter is -f's Name=value list. Values under one name are alternatives
+// (any matches), across names all must match.
+type fieldFilter []field
+
+func (ff *fieldFilter) String() string { return "" }
+func (ff *fieldFilter) Set(v string) error {
+	name, value, _ := strings.Cut(v, "=")
+	*ff = append(*ff, field{name: name, value: value})
+	return nil
+}
+
+// match reports whether t satisfies every field constraint. Repeating one
+// name is any-of (an OR); different names all must match.
+func (ff fieldFilter) match(t record) bool {
+	byName := map[string][]string{}
+	for _, want := range ff {
+		byName[want.name] = append(byName[want.name], want.value)
+	}
+	for name, values := range byName {
+		have := t.all(name)
+		if !slices.ContainsFunc(values, func(v string) bool { return slices.Contains(have, v) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// parseRange turns a "", "date", or "start..end" flag into an inclusive range.
+// The end is stored as the next day, so a whole day matches without a time.
+func parseRange(flag, v string) (dateRange, error) {
+	if v == "" {
+		return dateRange{}, nil
+	}
+	start, end, found := strings.Cut(v, "..")
+	if !found {
+		end = start
+	}
+	var r dateRange
+	if start != "" {
+		at, err := time.ParseInLocation(time.DateOnly, start, time.Local)
+		if err != nil {
+			return r, fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
+		}
+		r.from = at
+	}
+	if end != "" {
+		at, err := time.ParseInLocation(time.DateOnly, end, time.Local)
+		if err != nil {
+			return r, fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
+		}
+		r.until = at.AddDate(0, 0, 1)
+	}
+	return r, nil
+}
+
+// dateRange is a [from, until) window; zero bounds are open.
+type dateRange struct{ from, until time.Time }
+
+func (r dateRange) open() bool { return r.from.IsZero() && r.until.IsZero() }
+
+// has reports whether t's named date field falls in the range. An open range
+// matches anything; a bounded one excludes a task missing that date.
+func (r dateRange) has(t record, name string) bool {
+	if r.open() {
+		return true
+	}
+	at := recDate(t, name)
+	if at.IsZero() {
+		return false
+	}
+	return (r.from.IsZero() || !at.Before(r.from)) && (r.until.IsZero() || at.Before(r.until))
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {

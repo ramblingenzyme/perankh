@@ -24,7 +24,7 @@ go install ./cmd/thoth # optional, for the changelog
 ```sh
 ptah init                         # create tasks.rec here
 ptah add -t Bug -P P1 fix login   # prints the new ID, e.g. k7m2
-ptah ls                           # open tasks; -a for all, -q text to search
+ptah ls                           # open tasks; -a for all, -q text, -f Name=value, -created/-closed ranges
 ptah show k7m2                    # a task, its relations and notes
 ptah next                         # what is ready to work on
 ptah tree                         # goals and what they need
