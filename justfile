@@ -28,3 +28,22 @@ cover:
 # Static checks; runs go vet and gofmt too.
 lint:
     golangci-lint run
+
+# Release a version, like 0.2.0: changelog, commit, tag, push, GitHub release.
+[confirm("This pushes to main and publishes a GitHub release. Continue? [y/N]")]
+release version: check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version={{ quote(trim_start_match(version, "v")) }}
+    if [ "$(git branch --show-current)" != main ] || [ -n "$(git status --porcelain)" ]; then
+        echo "release from main, with everything committed" >&2
+        exit 1
+    fi
+    gh auth status >/dev/null
+    git pull --ff-only
+    go run ./cmd/thoth release "$version"
+    git add CHANGELOG.md changes
+    git commit -m "Release $version"
+    git tag "v$version"
+    git push --atomic origin main "v$version"
+    go run ./cmd/thoth notes "$version" | gh release create "v$version" --verify-tag --title "v$version" --notes-file -
