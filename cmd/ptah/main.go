@@ -441,15 +441,31 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 	}
 	id := pos[0]
 	t, err := d.task(id)
+	archived := false
 	if err != nil {
-		return err
+		// A closed task may have been archived out of tasks.rec. Show it from
+		// the archive, read-only, marked as such, rather than as if it never was.
+		if view, verr := d.archivedView(); verr != nil {
+			return verr
+		} else if view != nil {
+			if t, err = view.task(id); err == nil {
+				d, archived = view, true
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("no task %q", id)
+		}
 	}
 	if *raw {
 		printRecords(out, []record{t})
 		return nil
 	}
 
-	fmt.Fprintf(out, "%s  %s\n", id, t.title())
+	title := t.title()
+	if archived {
+		title += " (archived)"
+	}
+	fmt.Fprintf(out, "%s  %s\n", id, title)
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, f := range []struct{ label, value string }{
 		{"Status:", t.status()},

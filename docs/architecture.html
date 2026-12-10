@@ -158,7 +158,7 @@ three-way merge, and views.</p>
 <tr><td><code>edit.go</code></td><td><code>ptah edit</code>: the editor loop, the guide each session ends with (built from the schema, like git's commit template), the save that rechecks for concurrent changes, the no-terminal guard.</td><td><code>cmdEdit</code>, <code>saveEdit</code></td></tr>
 <tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge, dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
 <tr><td><code>merge.go</code></td><td>The three-way merge by task and field, from git's index stages.</td><td><code>merge3</code></td></tr>
-<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one.</td><td><code>cmdArchive</code></td></tr>
+<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one, and the read-only archive view <code>ptah show</code> falls back to.</td><td><code>cmdArchive</code>, <code>archivedView</code></td></tr>
 <tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
 <tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
@@ -369,6 +369,11 @@ never a lost task. A closed task with children still open stays, so no parent li
 Tasks named by ID are refused instead of skipped, since the user asked for them. Every new ID, from <code>add</code> or from <code>fix -write</code> renaming a duplicate or
 a merge collision, comes from an <code>idPool</code>, which keeps it clear of archived ones
 (<a href="adr/0007-every-new-id-avoids-archived-ones.md">ADR 7</a>).</p>
+<p><code>ptah show <id></code> falls back to the archive when an id is no longer in
+<code>tasks.rec</code>: it reads <code>tasks-archive.rec</code>, renders the record through the
+same view as a live task — so its relations resolve even when they are archived too — and marks
+the title <code>(archived)</code>. It is read-only; nothing writes back to the archive, so the
+task does not return to <code>tasks.rec</code>.</p>
 
 <h2 id="testing">12. Testing</h2>
 <p>Tests are end to end. <code>TestMain</code> builds the binary once, through

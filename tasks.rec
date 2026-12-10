@@ -91,20 +91,23 @@ Closed: Thu, 10 Dec 2026 15:15:15 +1100
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: tfjt
 Title: ptah finds tasks by any field, archived ones included
-Status: ToDo
+Status: Done
 Type: Epic
 Priority: 6
 Label: ptah
+Closed: Fri, 11 Dec 2026 09:04:42 +1100
 
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: cnne
 Title: ptah show finds archived tasks
-Status: ToDo
+Status: Done
 Type: Task
 Priority: 9
 Parent: tfjt
 Description: After archive, show <id> errors as if the task never existed. Fall back to tasks-archive.rec read-only, marked as archived.
 Label: ptah
+Note: 2026-12-11 09:03 show falls back to tasks-archive.rec via a combined live+archive db view, marked (archived), read-only; relations resolve even when related tasks are archived too
+Closed: Fri, 11 Dec 2026 09:03:48 +1100
 
 Created: Wed, 09 Dec 2026 15:42:38 +1100
 Id: 5wq6

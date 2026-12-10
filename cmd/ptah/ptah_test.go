@@ -1523,6 +1523,43 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+// After a task is archived, show finds it in tasks-archive.rec: marked
+// archived, read-only, and its relations still resolve even when the related
+// task is archived too. A never-existing id is still "no task".
+func TestShowArchived(t *testing.T) {
+	dir := t.TempDir()
+	mustPtah(t, dir, "init")
+	epic := addTask(t, dir, "-t", "Epic", "old epic")
+	story := addTask(t, dir, "-t", "Story", "-p", epic, "shipped thing")
+	mustPtah(t, dir, "close", story, "done in v1")
+	mustPtah(t, dir, "mv", epic, "Done")
+	mustPtah(t, dir, "archive", story, epic) // by id; epic goes with it
+
+	out := mustPtah(t, dir, "show", story)
+	if !strings.Contains(out, "shipped thing (archived)") {
+		t.Errorf("show of an archived task lacks the marker:\n%s", out)
+	}
+	// The Parent epic is archived too, yet still resolves (not "no such task").
+	if !strings.Contains(out, "Parent:") || !strings.Contains(out, epic+"  Done") || strings.Contains(out, "(no such task)") {
+		t.Errorf("archived show did not resolve its archived parent:\n%s", out)
+	}
+	if !strings.Contains(out, "done in v1") {
+		t.Errorf("archived show lost the close note:\n%s", out)
+	}
+	if raw := mustPtah(t, dir, "show", story, "-rec"); !strings.Contains(raw, "Id: "+story) {
+		t.Errorf("show -rec of an archived task:\n%s", raw)
+	}
+
+	// Read-only: show must not resurrect it into the live list.
+	if slices.Contains(listIDs(t, dir, "ls", "-a"), story) {
+		t.Errorf("show put the archived task back in tasks.rec:\n%s", mustPtah(t, dir, "ls", "-a"))
+	}
+	// A never-existing id is still "no task", not an archive read error.
+	if out, err := ptah(t, dir, "show", "zzzz"); err == nil || !strings.Contains(out, `no task "zzzz"`) {
+		t.Errorf("show of a nonexistent id: %v:\n%s", err, out)
+	}
+}
+
 // An archived copy that differs from the task being archived means two
 // histories; archive refuses rather than pick one, and changes neither file.
 func TestArchiveRefusesConflictingCopy(t *testing.T) {

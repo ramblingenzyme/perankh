@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -170,4 +171,28 @@ func appendArchive(path string, desc record, tasks []record) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+// archivedView returns a db over the live tasks plus everything in
+// tasks-archive.rec, so a command can resolve a task, and its relations, that
+// only lives in the archive. The archive is read with the same descriptor and
+// record format as tasks.rec, so the two concatenate. Returns nil when there
+// is no archive file.
+func (d *db) archivedView() (*db, error) {
+	path := filepath.Join(filepath.Dir(d.path), archiveFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if marks := conflictMarkers(string(data)); len(marks) > 0 {
+		return nil, fmt.Errorf("%s has unresolved conflict markers at line %s; resolve them by hand", archiveFile, strings.Join(marks, ","))
+	}
+	_, archived, err := readTasks(path)
+	if err != nil {
+		return nil, err
+	}
+	return newDB(d.path, slices.Concat(d.tasks, archived), d.schema), nil
 }

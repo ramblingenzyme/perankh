@@ -57,7 +57,8 @@ save is invalid, the editor reopens with the error at the top.
 
 **Archive.** `ptah archive` moves closed tasks to `tasks-archive.rec`, so
 they stop slowing every command down; `-before 2026-06-01` keeps recent
-ones. Query the archive with `recsel`.
+ones. `ptah show <id>` still finds an archived task, marked `(archived)`;
+query the rest with `recsel`.
 
 **Merging.** When a merge conflicts in `tasks.rec`, run `ptah fix -write`:
 it merges task by task and field by field, and leaves conflict markers only
