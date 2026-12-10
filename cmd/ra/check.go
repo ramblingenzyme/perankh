@@ -14,33 +14,37 @@ import (
 // two ADRs sharing a number. Each problem names its fix.
 func (s *set) check() []string {
 	var problems []string
-	report := func(a *adr, format string, args ...any) {
-		problems = append(problems, files.Display(a.path)+": "+fmt.Sprintf(format, args...))
-	}
 	for _, a := range s.adrs {
-		if a.title == "" {
-			report(a, `no "# Title" heading`)
+		for _, p := range s.checkADR(a) {
+			problems = append(problems, files.Display(a.path)+": "+p)
 		}
-		switch {
-		case a.status == "":
-			report(a, `no status: make the first three lines "---", "status: proposed" (or accepted, ...), "---"`)
-		case slices.Contains(plainStatuses, a.status):
-		case strings.HasPrefix(a.status, "amended"):
-			names, ok := a.amendments()
-			if !ok {
-				report(a, "status %q must link each amending ADR by file name: amended by [ADR-NNNN](NNNN-title.md), [ADR-MMMM](MMMM-title.md)", a.status)
-			}
-			for _, name := range names {
-				s.checkTarget(a, "amended", name, report)
-			}
-		case strings.HasPrefix(a.status, "superseded"):
-			s.checkReplacement(a, report)
-		default:
-			report(a, "status %q isn't one of: %s", a.status, strings.Join(statuses, ", "))
-		}
-		s.checkBodyLinks(a, report)
 	}
 	return append(problems, s.sharedNumbers()...)
+}
+
+func (s *set) checkADR(a *adr) []string {
+	var problems []string
+	if a.title == "" {
+		problems = append(problems, `no "# Title" heading`)
+	}
+	switch {
+	case a.status == "":
+		problems = append(problems, `no status: make the first three lines "---", "status: proposed" (or accepted, ...), "---"`)
+	case slices.Contains(plainStatuses, a.status):
+	case strings.HasPrefix(a.status, "amended"):
+		names := a.linked(amendedBy)
+		if len(names) == 0 {
+			problems = append(problems, fmt.Sprintf("status %q must link each amending ADR by file name: amended by [ADR-NNNN](NNNN-title.md), [ADR-MMMM](MMMM-title.md)", a.status))
+		}
+		for _, name := range names {
+			problems = append(problems, s.checkTarget("amended", name)...)
+		}
+	case strings.HasPrefix(a.status, "superseded"):
+		problems = append(problems, s.checkReplacement(a)...)
+	default:
+		problems = append(problems, fmt.Sprintf("status %q isn't one of: %s", a.status, strings.Join(statuses, ", ")))
+	}
+	return append(problems, s.checkBodyLinks(a)...)
 }
 
 // checkBodyLinks reports a markdown link in an ADR's body to an ADR-named
@@ -48,7 +52,8 @@ func (s *set) check() []string {
 // broken links, and renumber rewrites body links, so one to a file that was
 // never there is a defect, not just prose. Status-line links are checked
 // where they're parsed, so this reads only the body.
-func (s *set) checkBodyLinks(a *adr, report func(*adr, string, ...any)) {
+func (s *set) checkBodyLinks(a *adr) []string {
+	var problems []string
 	for _, m := range linkTarget.FindAllStringSubmatch(a.body, -1) {
 		target := m[1]
 		// Only links to a file in the set count. Skip external URLs (a
@@ -62,47 +67,48 @@ func (s *set) checkBodyLinks(a *adr, report func(*adr, string, ...any)) {
 			continue
 		}
 		if s.byName(strings.TrimSuffix(base, ".md")) == nil {
-			report(a, "links to %s, which isn't in %s", base, files.Display(s.dir))
+			problems = append(problems, fmt.Sprintf("links to %s, which isn't in %s", base, files.Display(s.dir)))
 		}
 	}
+	return problems
 }
 
-func (s *set) checkReplacement(a *adr, report func(*adr, string, ...any)) {
-	name, ok := a.replacement()
-	if !ok {
-		report(a, "status %q must link the replacement by file name: superseded by [ADR-NNNN](NNNN-title.md)", a.status)
-		return
+func (s *set) checkReplacement(a *adr) []string {
+	names := a.linked(supersededBy)
+	if len(names) == 0 {
+		return []string{fmt.Sprintf("status %q must link the replacement by file name: superseded by [ADR-NNNN](NNNN-title.md)", a.status)}
 	}
-	s.checkTarget(a, "superseded", name, report)
-	next := s.byName(name)
+	problems := s.checkTarget("superseded", names[0])
+	next := s.byName(names[0])
 	chain := []string{a.name}
 	for next != nil {
 		if next == a {
-			report(a, "supersede cycle: %s → %s; one of them needs a status other than superseded", strings.Join(chain, " → "), a.name)
-			return
+			return append(problems, fmt.Sprintf("supersede cycle: %s → %s; one of them needs a status other than superseded", strings.Join(chain, " → "), a.name))
 		}
 		if slices.Contains(chain, next.name) {
-			return // a cycle a doesn't belong to, reported from its own members
+			return problems // a cycle a doesn't belong to, reported from its own members
 		}
 		chain = append(chain, next.name)
-		name, ok := next.replacement()
-		if !ok {
-			return
+		names := next.linked(supersededBy)
+		if len(names) == 0 {
+			return problems
 		}
-		next = s.byName(name)
+		next = s.byName(names[0])
 	}
+	return problems
 }
 
 // checkTarget reports a status link, "superseded by" or "amended by", to an
 // ADR that doesn't exist or was rejected.
-func (s *set) checkTarget(a *adr, verb, name string, report func(*adr, string, ...any)) {
+func (s *set) checkTarget(verb, name string) []string {
 	target := s.byName(name)
 	switch {
 	case target == nil:
-		report(a, "%s by %s.md, which isn't in %s", verb, name, files.Display(s.dir))
+		return []string{fmt.Sprintf("%s by %s.md, which isn't in %s", verb, name, files.Display(s.dir))}
 	case target.status == "rejected":
-		report(a, "%s by %s, which was rejected: point the status at the ADR that did, or set it back to accepted", verb, name)
+		return []string{fmt.Sprintf("%s by %s, which was rejected: point the status at the ADR that did, or set it back to accepted", verb, name)}
 	}
+	return nil
 }
 
 func (s *set) sharedNumbers() []string {

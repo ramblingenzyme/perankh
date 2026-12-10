@@ -1,0 +1,52 @@
+ptah init
+let story ptah add -t Story story
+let blocker ptah add blocker
+let sub ptah add -t Subtask sub
+let other ptah add other
+ptah link $sub parent $story
+ptah link $story blocked-by $blocker
+ptah link $story blocked-by $other
+ptah link $other related $blocker
+
+# mv: enum-checked, warns on open blockers but still moves.
+! ptah mv $story Nope
+ptah mv $story InProgress
+stderr 'still blocked by '$blocker', '$other
+ptah show $story
+stdout 'Status: +InProgress'
+ptah mv $story WontDo
+! stderr warning
+ptah mv $story InProgress
+
+# The editor first writes an invalid record; once ptah reopens it with the
+# error on top, a valid one.
+env EDITOR='sh '$WORK/editor.sh VISUAL= PTAH_EDIT_NO_TTY=1
+ptah edit $story
+ptah show $story
+stdout renamed
+stdout 'Type: +Bug'
+stdout '^line one\nline two$'
+stdout 'Blocked by:'
+# Edited in place: still the first task in the file.
+exec sh -c 'grep "^Id:" tasks.rec | head -1'
+stdout 'Id: '$story
+
+# rm removes every reference in the same write.
+ptah rm $blocker
+stdout 'unlink '$story' BlockedBy'
+stdout 'unlink '$other' Related'
+ptah ls -a -rec
+! stdout $blocker
+ptah show $story
+stdout $other
+ptah rm $story
+ptah show $sub
+! stdout Parent:
+
+-- editor.sh --
+if grep -q '^# Not saved' "$1"; then
+  sed -i -e '/^#/d' -e 's/^Type: .*/Type: Bug/' "$1"
+else
+  sed -i -e 's/^Title: .*/Title: renamed/' -e 's/^Type: .*/Type: Nope/' "$1"
+  printf 'Description: line one\n+ line two\n' >> "$1"
+fi

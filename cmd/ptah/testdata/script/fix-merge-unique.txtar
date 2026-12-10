@@ -1,0 +1,22 @@
+# Status is single-valued through a second %unique line: a conflict, not
+# both values.
+exec git init -q -b main
+ptah init
+exec sed -i 's/%unique: Title Status /%unique: Title\n%unique: Status /' tasks.rec
+grep '^%unique: Title\n%unique: Status ' tasks.rec
+let x ptah add x
+exec git add tasks.rec
+exec git commit -qm base
+exec git checkout -qb theirs
+ptah mv $x WontDo
+exec git commit -qam theirs
+exec git checkout -q main
+ptah mv $x InProgress
+exec git commit -qam ours
+! exec git merge -q theirs
+! ptah fix -write
+stderr $x' Status'
+# git's own markers can say "ours" too; fix must still merge them.
+exec git checkout --conflict=merge tasks.rec
+! ptah fix -write
+stderr $x' Status'

@@ -1,0 +1,76 @@
+let today date +%F
+mkdir .git changes
+! thoth release 1.0.0
+stderr 'thoth add'
+thoth add fixed patch A bug
+thoth add added minor A feature
+cp long changes/added/long.md
+thoth release 1.0.0
+cmpenv CHANGELOG.md first
+thoth ls
+stdout 'no unreleased changes'
+
+thoth add security patch A hole
+thoth release
+stdout 'released 1.0.1 with 1 change'
+# The next steps, so check's edited-since-tag guard can work.
+stdout 'git tag v1.0.1'
+stdout 'gh release create v1.0.1 --notes-file <\(thoth notes 1.0.1\)'
+cmpenv CHANGELOG.md second
+
+thoth add fixed patch Another
+! thoth release v1.0.1
+stderr 'already has a section'
+cp unreleased CHANGELOG.md
+! thoth release 2.0.0
+stderr 'CHANGELOG.md:3'
+
+-- long --
+---
+bump: minor
+---
+Bulk import
+
+It reads CSV and JSON.
+-- unreleased --
+# Changelog
+
+## [Unreleased]
+
+- Hand-kept
+-- first --
+# Changelog
+
+## [1.0.0] - $today
+
+### Added
+
+- A feature
+- Bulk import
+
+  It reads CSV and JSON.
+
+### Fixed
+
+- A bug
+-- second --
+# Changelog
+
+## [1.0.1] - $today
+
+### Security
+
+- A hole
+
+## [1.0.0] - $today
+
+### Added
+
+- A feature
+- Bulk import
+
+  It reads CSV and JSON.
+
+### Fixed
+
+- A bug

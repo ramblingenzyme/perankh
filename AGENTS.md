@@ -20,19 +20,18 @@ laid out, and [`docs/adr/`](docs/adr/) for why.
 
 ## Tests
 
-Tests are end to end: `TestMain` builds the binary with `e2e.Main`, and
-each test drives it in a temporary project through `internal/e2e`'s
-helpers. Add new tests the same way, not as unit tests of internal
-functions. To simulate a hand edit or a git merge, change
-`tasks.rec` behind ptah's back with the `recset` helper. Merge tests build a
-real git repository with `gitRepo`.
+Tests are end to end: testscript files in each tool's `testdata/script`,
+run by `internal/e2e`, each driving the real command in a temporary project.
+Add new tests the same way, not as unit tests of internal functions. Every
+`.txtar` there runs; add one or extend the one that covers the feature. `let
+NAME cmd` keeps a command's output, such as a new task's ID, in `$NAME`. To
+simulate a hand edit or a git merge, change `tasks.rec` behind ptah's back
+with `exec recset`. Merge tests build a real git repository with `exec git`.
 
 The packages under `internal/` are the exception: their exported functions
 are their whole interface, so their own tests call them directly, and keep
-`go test -cover ./internal/...` at 100%. The tools' tests can't count
-toward it, since the code runs in a child process. To see what they do
-cover, run them with `GOCOVERDIR=/tmp/cov` and read the result with
-`go tool covdata percent -i /tmp/cov`.
+`go test -cover ./internal/...` at 100%. For the tools, `go test -cover
+./cmd/...` counts what the scripts run.
 
 ## Rules that aren't obvious from the code
 
@@ -64,7 +63,7 @@ is part of every change, not a follow-up. When you add or change a command,
 flag, field or workflow, update in the same change whichever of these it
 touches:
 
-- **The `commands` table** in `main.go`: its argument line and summary are
+- **The command table** (`app`) in `main.go`: its argument line and summary are
   what `ptah` with no arguments prints, and the usage line a misused command
   shows.
 - **Flag descriptions** (`fl.String("t", "", "...")`): what `ptah <command>
@@ -74,21 +73,21 @@ touches:
   if there's a better command for the job, name it (like `edit` pointing
   at `set` and `note`). An agent should be able to fix its call from the
   error alone.
-- **`ptah prime`'s workflow** (`workflow` in `agent.go`): the only place the
+- **`ptah prime`'s workflow** (`prime.tmpl`): the only place the
   agent workflow is written down. Change it when a change affects how work
   should be done, not just what's possible: a new step, a better command
   for a step, a rule agents keep breaking. Keep it to one line per rule,
   and take status names from the schema, never hard-coded.
-- **`ptah onboard`'s steps** (`agent.go`): when setting up a repository
+- **`ptah onboard`'s steps** (`onboard.tmpl`): when setting up a repository
   changes, such as a new file to commit or a new hook.
 - **`README.md`** (the usage block and any section the change affects) and
   **`docs/architecture.html`** (the file map, command table and flows).
 
 The same holds for ra and thoth: each one's command table (`tool` in
-`main.go`), error messages, `prime` guidance and `onboard` steps, all in
+`main.go`), error messages, `prime.tmpl` and `onboard.tmpl`, all in
 its own `cmd/` directory.
 
 Check what an agent would see: run `/tmp/ptah`, `/tmp/ptah <command> -h` and
 `/tmp/ptah prime` in a scratch project and read the output cold. Where it
-matters, assert the text in the end-to-end tests, as `TestPrime` does.
+matters, assert the text in the end-to-end tests, as `prime.txtar` does.
 For ra and thoth, the same with `/tmp/ra` and `/tmp/thoth`.

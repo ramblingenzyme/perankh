@@ -1,0 +1,24 @@
+ptah init
+let x ptah add -t Bug -l ui -d old old title
+ptah set $x -L ui -l api -t Task -d '' new title
+ptah show $x -rec
+cp stdout rec
+stdout '^Title: new title$'
+stdout '^Type: Task$'
+stdout '^Label: api$'
+! stdout 'Label: ui|Description'
+! ptah set $x -L nope
+ptah next -rec
+cmp stdout rec
+# -L alone, with no other change to copy the task first.
+ptah set $x -L api
+ptah show $x -rec
+! stdout Label
+
+# Notes append in order, dated.
+ptah note $x found the cause
+ptah note $x 'second: with a colon'
+ptah show $x
+stdout '^Notes:\n\d{4}-\d\d-\d\d \d\d:\d\d found the cause\n.* second: with a colon\n\z'
+! ptah note zzzz
+stderr 'ptah note -h for details'

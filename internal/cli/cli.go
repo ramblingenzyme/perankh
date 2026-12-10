@@ -1,5 +1,5 @@
-// Package cli runs a flagless command-line tool from a table of commands:
-// dispatch, the usage text a bare run prints, and -h.
+// Package cli runs a command-line tool from a table of commands: dispatch,
+// the usage text a bare run prints, and -h.
 package cli
 
 import (
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"text/template"
 )
 
 // Command is one row of a tool's table. Args is its argument line as usage
@@ -24,11 +25,13 @@ type Command struct {
 var ErrUsage = errors.New("usage")
 
 // Tool is a command-line tool: its name, its commands, and Footer, printed
-// after the command list to explain arguments the commands share.
+// after the command list to explain arguments the commands share. With
+// Flags, commands take flags and answer -h themselves, starting from Help.
 type Tool struct {
 	Name     string
 	Commands []Command
 	Footer   string
+	Flags    bool
 }
 
 // Main runs the command os.Args names and returns the exit code for
@@ -53,22 +56,41 @@ func (t *Tool) Run(args []string, out io.Writer) error {
 		return fmt.Errorf("unknown command %q\n%s", args[0], t.usage())
 	}
 	c := t.Commands[i]
-	line := fmt.Sprintf("usage: %s %s", t.Name, strings.TrimSpace(c.Name+" "+c.Args))
 	// With no flags, "release -h" would otherwise release version -h. Only
 	// the first argument counts, so free text, like a title, can mention -h.
-	if len(args) > 1 && slices.Contains([]string{"-h", "-help", "--help"}, args[1]) {
-		return fmt.Errorf("%s\n%s", line, c.Summary)
+	if !t.Flags && len(args) > 1 && slices.Contains([]string{"-h", "-help", "--help"}, args[1]) {
+		return errors.New(t.Help(c.Name))
 	}
 	err := c.Run(args[1:], out)
 	if errors.Is(err, ErrUsage) {
+		line, _, _ := strings.Cut(t.Help(c.Name), "\n")
+		if t.Flags {
+			line += fmt.Sprintf("\n%s %s -h for details", t.Name, c.Name)
+		}
 		return errors.New(line)
 	}
 	return err
 }
 
+// Help is the named command's usage line and summary.
+func (t *Tool) Help(name string) string {
+	c := t.Commands[slices.IndexFunc(t.Commands, func(c Command) bool { return c.Name == name })]
+	return fmt.Sprintf("usage: %s %s\n%s", t.Name, strings.TrimSpace(c.Name+" "+c.Args), c.Summary)
+}
+
+// Render writes text, a text/template, filled in from data. It panics on
+// text that doesn't parse, since the tools embed theirs.
+func Render(out io.Writer, text string, data any) error {
+	return template.Must(template.New("").Parse(text)).Execute(out, data)
+}
+
 func (t *Tool) usage() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "usage: %s <command> [args]\n\n", t.Name)
+	flags := ""
+	if t.Flags {
+		flags = "[flags] "
+	}
+	fmt.Fprintf(&b, "usage: %s <command> %s[args]\n\n", t.Name, flags)
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	for _, c := range t.Commands {
 		fmt.Fprintf(w, "  %s %s\t%s\n", c.Name, c.Args, c.Summary)
@@ -86,4 +108,33 @@ func Count(n int, noun string) string {
 		noun += "s"
 	}
 	return fmt.Sprintf("%d %s", n, noun)
+}
+
+// With makes a command's Run out of one that works on what open loads, like
+// a project. Fewer than lo arguments, or more than hi unless it's negative,
+// is a usage error.
+func With[T any](open func() (T, error), lo, hi int, run func(v T, args []string, out io.Writer) error) func([]string, io.Writer) error {
+	return func(args []string, out io.Writer) error {
+		if len(args) < lo || hi >= 0 && len(args) > hi {
+			return ErrUsage
+		}
+		v, err := open()
+		if err != nil {
+			return err
+		}
+		return run(v, args, out)
+	}
+}
+
+// Report prints a check's problems and fails if there are any; otherwise it
+// says what was checked, like "3 ADRs".
+func Report(out io.Writer, problems []string, checked string) error {
+	for _, p := range problems {
+		fmt.Fprintln(out, p)
+	}
+	if len(problems) > 0 {
+		return errors.New(Count(len(problems), "problem"))
+	}
+	fmt.Fprintf(out, "%s, no problems\n", checked)
+	return nil
 }

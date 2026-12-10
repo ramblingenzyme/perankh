@@ -1,0 +1,26 @@
+mkdir .git
+cp CHANGELOG.md before
+! thoth release
+stderr 'bullet.md: starts with a list marker'
+exec sed -i 's/^- //' changes/fixed/bullet.md
+! thoth release 0.0.1
+! thoth release foo
+cmp CHANGELOG.md before
+thoth release 1.0.1-rc.1
+thoth add fixed patch Another
+thoth release 1.0.1
+# A newer pre-release of an unreleased core is fine; one of a version already
+# released is not: 1.0.1 is final.
+thoth add fixed patch Yet more
+! thoth release 1.0.1-rc.2
+stderr 'is older than 1\.0\.1'
+
+-- CHANGELOG.md --
+# Changelog
+
+## [1.0.0] - 2026-01-01
+-- changes/fixed/bullet.md --
+---
+bump: patch
+---
+- A bug

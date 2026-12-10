@@ -1,0 +1,21 @@
+# Setting up ptah in this repository
+
+ptah gives a project's work structure: goals, how they break down, what waits
+on what, and what matters most. People and agents both read and keep it.
+
+1. {{if .}}Skip: the task database already exists at {{.}}{{else}}Create the task database in the repository root: ptah init{{end}}
+2. Have agents load where things stand at session start. Show the user the
+   change before making it.
+   - Claude Code: add this SessionStart hook to .claude/settings.json,
+     keeping any hooks already there:
+     {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "ptah prime"}]}]}}
+   - Other agents: add this line to AGENTS.md:
+     Run `ptah prime` before starting work.
+3. Commit tasks.rec with the code it describes, and tasks-archive.rec too
+   once ptah archive creates it. When a merge conflicts in tasks.rec, run
+   ptah fix -write rather than resolving it by hand; a conflict in
+   tasks-archive.rec is resolved by hand.
+4. Ask the user what they're working towards, and build the first goals with
+   them: a task per goal, broken down with -p, ordered with -b, ranked with
+   -P. Show the result with ptah tree and adjust until it matches how they see
+   the work. Bring in existing TODOs or issues only if the user asks.

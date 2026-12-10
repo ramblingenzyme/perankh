@@ -1,0 +1,26 @@
+# A task one side deleted and the other changed is kept, in markers, for a
+# person to decide: dropping it would lose the change, keeping it silently
+# would undo the delete.
+exec git init -q -b main
+ptah init
+let a ptah add a
+let b ptah add b
+exec git add tasks.rec
+exec git commit -qm base
+
+exec git checkout -qb theirs
+ptah rm $a
+ptah set $b b theirs
+exec git commit -qam theirs
+
+exec git checkout -q main
+ptah set $a a ours
+ptah rm $b
+exec git commit -qam ours
+
+! exec git merge -q theirs
+! ptah fix -write
+stderr $a' \(changed here, deleted on theirs\)'
+stderr $b' \(deleted here, changed on theirs\)'
+grep '^<<<<<<< ours \(ptah\)\n([^\n]+\n)*Title: a ours\n([^\n]+\n)*=======\n>>>>>>> theirs \(ptah\)\n' tasks.rec
+grep '^<<<<<<< ours \(ptah\)\n=======\n([^\n]+\n)*Title: b theirs\n([^\n]+\n)*>>>>>>> theirs \(ptah\)\n' tasks.rec

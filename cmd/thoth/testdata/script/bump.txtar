@@ -1,0 +1,84 @@
+# Each release is bumped by the largest change. Before 1.0 each bump lands
+# one level lower, and a pre-release bumps to the version it previews.
+mkdir .git changes
+
+exec sh -c 'printf "# Changelog\n\n## [1.2.3] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed patch A change
+thoth ls
+stdout 'Next release: 1\.2\.4 \(patch\)'
+thoth release
+stdout 'released 1\.2\.4 '
+! grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [1.2.3] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed minor A change
+thoth ls
+stdout 'Next release: 1\.3\.0 \(minor\)'
+thoth release
+stdout 'released 1\.3\.0 '
+! grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [v1.2.3] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed major A change
+thoth ls
+stdout 'Next release: v2\.0\.0 \(major\)'
+thoth release
+stdout 'released v2\.0\.0 '
+grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [0.4.2] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed major A change
+thoth ls
+stdout 'Next release: 0\.5\.0 \(major\)'
+thoth release
+stdout 'released 0\.5\.0 '
+grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [0.4.2] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed minor A change
+thoth ls
+stdout 'Next release: 0\.4\.3 \(minor\)'
+thoth release
+stdout 'released 0\.4\.3 '
+! grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [1.2.0-rc.1] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed patch A change
+thoth ls
+stdout 'Next release: 1\.2\.0 \(patch\)'
+thoth release
+stdout 'released 1\.2\.0 '
+! grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+exec sh -c 'printf "# Changelog\n\n## [v2.0.0-beta.2] - 2026-01-01\n" > CHANGELOG.md'
+thoth add fixed patch A bug
+thoth add changed major A change
+thoth ls
+stdout 'Next release: v2\.0\.0 \(major\)'
+thoth release
+stdout 'released v2\.0\.0 '
+grep '^- \*\*Breaking:\*\* A change$' CHANGELOG.md
+
+rm CHANGELOG.md
+thoth add fixed patch A bug
+! thoth release
+stderr 'thoth release 0\.1\.0'
+cp two-part CHANGELOG.md
+! thoth release
+stderr 'isn.t MAJOR\.MINOR\.PATCH'
+cp nobump changes/fixed/nobump.md
+! thoth release 2.0.0
+stderr 'nobump\.md'
+
+-- two-part --
+# Changelog
+
+## [1.0] - 2026-01-01
+-- nobump --
+Another

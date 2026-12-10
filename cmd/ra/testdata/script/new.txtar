@@ -1,0 +1,29 @@
+cd bare
+! ra new x
+stderr 'mkdir -p docs/adr'
+cd ../p/src/pkg
+# From a subdirectory, to exercise the walk up to docs/adr. MADR's non-ADR
+# files in the directory don't take a number.
+ra new Use Postgres!
+stdout '\A\.\./\.\./docs/adr/0001-use-postgres\.md\n\z'
+cd ../..
+ra new 'Cache: in-process'
+grep '\A---\nstatus: proposed\ndate: .*\n---\n\n# Cache: in-process\n' docs/adr/0002-cache-in-process.md
+# Each MADR section says what belongs in it, in a line the writer replaces.
+grep '## Context and Problem Statement\n\n{The situation' docs/adr/0002-cache-in-process.md
+grep '## Considered Options\n\n{Each option' docs/adr/0002-cache-in-process.md
+grep '## Decision Outcome\n\n{The option chosen' docs/adr/0002-cache-in-process.md
+grep '### Consequences\n\n{What follows' docs/adr/0002-cache-in-process.md
+! ra new ?!
+ra check
+stdout '\A2 ADRs, no problems\n\z'
+rm docs/adr/0002-cache-in-process.md
+ra check
+stdout '\A1 ADR, no problems\n\z'
+
+-- bare/f --
+-- p/src/pkg/f --
+-- p/docs/adr/README.md --
+# Decisions
+-- p/docs/adr/adr-template.md --
+# {title}

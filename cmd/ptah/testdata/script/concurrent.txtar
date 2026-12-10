@@ -1,0 +1,4 @@
+ptah init
+exec sh -c 'for i in $(seq 20); do ptah add task $i & done; wait'
+ptah ls
+stdout -count=20 '^\w{4} '

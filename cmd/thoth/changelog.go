@@ -80,16 +80,17 @@ var versionToken = regexp.MustCompile(`v?\d[\w.-]*$`)
 // newest release's own definition. Keep a Changelog files either compare
 // ranges, [1.2.0]: …/compare/v1.1.0...v1.2.0, or point at a tag,
 // [1.2.0]: …/releases/tag/v1.2.0; a compare shifts both endpoints, a tag
-// moves one. It returns "" when the file has no definition to follow or the
-// one it finds fits neither form, so a hand-kept scheme is left alone.
-func (c *changelog) nextDef(newVersion string) string {
+// moves one. at is the line index of the newest release's, which the new one
+// goes above. def is "" when the file has no definition to follow or the one
+// it finds fits neither form, so a hand-kept scheme is left alone.
+func (c *changelog) nextDef(newVersion string) (def string, at int) {
 	if len(c.releases) == 0 {
-		return ""
+		return "", 0
 	}
-	newest := strings.TrimPrefix(c.releases[0].version, "v")
+	newest := trimV(c.releases[0].version)
 	i, ok := c.defLine(newest)
 	if !ok {
-		return ""
+		return "", 0
 	}
 	_, url, _ := strings.Cut(strings.TrimRight(c.lines[i], "\n"), "]: ")
 	// The key must match the new heading verbatim (section writes "## [version]"),
@@ -97,15 +98,15 @@ func (c *changelog) nextDef(newVersion string) string {
 	if base, tip, found := strings.Cut(url, "..."); found {
 		v := versionToken.FindString(base)
 		if v == "" || trimV(tip) != newest {
-			return ""
+			return "", 0
 		}
-		return "[" + newVersion + "]: " + strings.TrimSuffix(base, v) + tip + "..." + vStyle(tip, newVersion)
+		return "[" + newVersion + "]: " + strings.TrimSuffix(base, v) + tip + "..." + vStyle(tip, newVersion), i
 	}
 	v := versionToken.FindString(url)
 	if v == "" || trimV(v) != newest {
-		return ""
+		return "", 0
 	}
-	return "[" + newVersion + "]: " + strings.TrimSuffix(url, v) + vStyle(v, newVersion)
+	return "[" + newVersion + "]: " + strings.TrimSuffix(url, v) + vStyle(v, newVersion), i
 }
 
 // defLine is the line index of the definition whose key names version.
@@ -116,17 +117,6 @@ func (c *changelog) defLine(version string) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-// trimV drops a leading v, and vStyle rebuilds version in sample's style, so
-// a file that tags v1.2.0 keeps the v and one that doesn't stays without.
-func trimV(s string) string { return strings.TrimPrefix(s, "v") }
-
-func vStyle(sample, version string) string {
-	if strings.HasPrefix(sample, "v") {
-		return "v" + trimV(version)
-	}
-	return trimV(version)
 }
 
 // body returns the text of the i'th release's section, from its heading to
@@ -153,7 +143,7 @@ func (c *changelog) unreleasedProblem() string {
 // the same.
 func (c *changelog) find(version string) (int, bool) {
 	for i, r := range c.releases {
-		if strings.TrimPrefix(r.version, "v") == strings.TrimPrefix(version, "v") {
+		if trimV(r.version) == trimV(version) {
 			return i, true
 		}
 	}
@@ -194,11 +184,9 @@ func (p *project) release(version string) (string, error) {
 	if err := p.declare(); err != nil {
 		return "", err
 	}
-	section := p.section(version, time.Now().Format(time.DateOnly))
-	if def := c.nextDef(version); def != "" {
-		if i, ok := c.defLine(trimV(c.releases[0].version)); ok {
-			c.lines = slices.Insert(c.lines, i, def+"\n")
-		}
+	section := p.section(version)
+	if def, at := c.nextDef(version); def != "" {
+		c.lines = slices.Insert(c.lines, at, def+"\n")
 	}
 	var content string
 	if len(c.releases) == 0 {
@@ -230,8 +218,8 @@ func (p *project) preview(version string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(out, p.section(version, time.Now().Format(time.DateOnly)))
-	if def := c.nextDef(version); def != "" {
+	fmt.Fprint(out, p.section(version))
+	if def, _ := c.nextDef(version); def != "" {
 		fmt.Fprintln(out, "\n"+def)
 	}
 	return nil
@@ -277,9 +265,9 @@ func (p *project) plan(version string) (string, *changelog, error) {
 
 // section renders the release in Keep a Changelog's format. Grouping by
 // category hides which changes break things, so a major bump says so.
-func (p *project) section(version, date string) string {
+func (p *project) section(version string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "## [%s] - %s\n", version, date)
+	fmt.Fprintf(&b, "## [%s] - %s\n", version, time.Now().Format(time.DateOnly))
 	category := ""
 	for _, c := range p.changes {
 		if c.category != category {

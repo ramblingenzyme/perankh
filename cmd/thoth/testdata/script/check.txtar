@@ -1,0 +1,51 @@
+mkdir .git new/.git new/changes
+cd new
+thoth check
+stdout '0 unreleased changes, no problems'
+cd ..
+! thoth check
+stdout 'empty.md: empty'
+stdout 'bullet.md: starts with a list marker'
+stdout 'heading.md: has a heading line'
+stdout 'nobump.md: no bump'
+stdout 'huge.md: bump "huge" isn.t one of: major, minor, patch'
+stdout 'CHANGELOG.md:3 has an Unreleased section'
+stdout 'CHANGELOG.md:7: 1.10.0 is listed below 1.2.0'
+stdout 'CHANGELOG.md:9: v1.2.0 repeats the section at line 5'
+stderr '8 problems'
+
+-- changes/fixed/empty.md --
+---
+bump: patch
+---
+-- changes/fixed/bullet.md --
+---
+bump: patch
+---
+- A bug
+-- changes/added/heading.md --
+---
+bump: minor
+---
+Import
+
+## Formats
+
+CSV
+-- changes/added/nobump.md --
+Export
+-- changes/added/huge.md --
+---
+bump: huge
+---
+Rewrite
+-- CHANGELOG.md --
+# Changelog
+
+## [Unreleased]
+
+## [1.2.0] - 2026-02-01
+
+## [1.10.0] - 2026-03-01
+
+## [v1.2.0] - 2026-01-01

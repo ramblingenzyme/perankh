@@ -1,0 +1,10 @@
+ra onboard
+stdout 'Ask the user where'
+stdout 'mkdir -p docs/adr'
+stdout '\.adr-dir'
+stdout '"command": "ra prime"'
+stdout 'ra check'
+stdout 'ra new'
+mkdir docs/adr
+ra onboard
+stdout 'Skip: ADRs live in docs/adr'

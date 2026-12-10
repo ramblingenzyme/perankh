@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"perankh/internal/files"
 	"perankh/internal/frontmatter"
@@ -67,20 +66,16 @@ func openProject() (*project, error) {
 // repoRoot walks up from the working directory to the one holding .git,
 // which is a file rather than a directory in a worktree or submodule.
 func repoRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir, nil
+	root, err := files.Up(func(dir string) (string, error) {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+			return "", nil //nolint:nilerr // not here; keep walking
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", errors.New("not in a git repository; thoth keeps changes/ at a repository's root, so run it inside one")
-		}
-		dir = parent
+		return dir, nil
+	})
+	if root == "" && err == nil {
+		err = errors.New("not in a git repository; thoth keeps changes/ at a repository's root, so run it inside one")
 	}
+	return root, err
 }
 
 func (p *project) categoriesPath() string {
@@ -162,8 +157,7 @@ func (p *project) load() error {
 				return err
 			}
 			front, body := frontmatter.Split(string(b))
-			bump, _ := frontmatter.Get(front, "bump")
-			p.changes = append(p.changes, &change{path: path, category: e.Name(), bump: bump, text: strings.TrimSpace(body)})
+			p.changes = append(p.changes, &change{path: path, category: e.Name(), bump: frontmatter.Get(front, "bump"), text: strings.TrimSpace(body)})
 		}
 	}
 	slices.SortStableFunc(p.changes, func(a, b *change) int {
@@ -201,7 +195,7 @@ func (p *project) add(category, bump, text string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	slug := slugify(text, 6)
+	slug := files.Slug(text, 6)
 	if slug == "" {
 		slug = "change"
 	}
@@ -211,40 +205,11 @@ func (p *project) add(category, bump, text string) (string, error) {
 			name += "-" + strconv.Itoa(n)
 		}
 		path := filepath.Join(dir, name+".md")
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		_, err = fmt.Fprintf(f, "---\nbump: %s\n---\n%s\n", bump, strings.TrimSpace(text))
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		return path, err
-	}
-}
-
-// slugify lowercases the first words of text and joins them with dashes.
-func slugify(text string, words int) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(text) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			if dash && b.Len() > 0 {
-				if words--; words == 0 {
-					break
-				}
-				b.WriteByte('-')
-			}
-			b.WriteRune(r)
-			dash = false
-		} else {
-			dash = true
+		err := files.Create(path, fmt.Sprintf("---\nbump: %s\n---\n%s\n", bump, strings.TrimSpace(text)))
+		if !errors.Is(err, fs.ErrExist) {
+			return path, err
 		}
 	}
-	return b.String()
 }
 
 func firstLine(text string) string {

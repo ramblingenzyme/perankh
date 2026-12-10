@@ -1,0 +1,9 @@
+mkdir docs/adr
+ra new Use Postgres
+! ra supersede 1 Use SQLite
+stderr 'only an accepted or amended ADR'
+exec sed -i 's/^status: proposed/status: accepted/' docs/adr/0001-use-postgres.md
+ra supersede 0001-use-postgres Use SQLite
+grep '^status: superseded by \[ADR-0002\]\(0002-use-sqlite.md\)$' docs/adr/0001-use-postgres.md
+grep 'Replaces \[ADR-0001\]\(0001-use-postgres.md\)\.' docs/adr/0002-use-sqlite.md
+ra check

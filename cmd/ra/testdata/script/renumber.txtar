@@ -1,0 +1,47 @@
+# Two branches each add ADR 0002, one of them supersedes 0001, and a third
+# mentions one of them in prose. After the merge, check reports the clash,
+# and renumbering one rewrites exactly the links to it.
+cp docs/adr/0003-logging.md logging
+! ra check
+stdout '2 ADRs share number 2'
+stdout 'ra renumber 0002-use-sqlite'
+stdout 'ra renumber 0002-cache-in-process'
+! ra renumber 2
+stderr '0002-cache-in-process, 0002-use-sqlite'
+
+ra renumber 0002-use-sqlite
+stdout '0003-logging.md:6: As ADR 2 says'
+! stdout '0002-cache-in-process.md:'
+! exists docs/adr/0002-use-sqlite.md
+grep '^# 4\. Use SQLite$' docs/adr/0004-use-sqlite.md
+grep '^status: superseded by \[ADR-0004\]\(0004-use-sqlite.md\)$' docs/adr/0001-use-postgres.md
+grep 'See \[ADR-0004\]\(0004-use-sqlite.md\) and \[the cache\]\(0002-cache-in-process.md\)\.' docs/adr/0002-cache-in-process.md
+cmp docs/adr/0003-logging.md logging
+ra check
+
+-- docs/adr/0001-use-postgres.md --
+---
+status: superseded by [ADR-0002](0002-use-sqlite.md)
+---
+# 1. Use Postgres
+-- docs/adr/0002-use-sqlite.md --
+---
+status: accepted
+---
+# 2. Use SQLite
+
+Replaces [ADR-0001](0001-use-postgres.md).
+-- docs/adr/0002-cache-in-process.md --
+---
+status: accepted
+---
+# 2. Cache in process
+
+See [ADR-0002](0002-use-sqlite.md) and [the cache](0002-cache-in-process.md).
+-- docs/adr/0003-logging.md --
+---
+status: accepted
+---
+# 3. Logging
+
+As ADR 2 says, the cache is local.

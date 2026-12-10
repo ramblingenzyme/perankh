@@ -1,0 +1,19 @@
+# A released section is compared against its git tag.
+mkdir changes
+exec git init -q
+thoth add fixed patch A bug
+thoth release 1.0.0
+exec sh -c 'printf "\n[1.0.0]: https://example.com/1.0.0\n" >> CHANGELOG.md'
+exec git add -A
+exec git commit -qm release
+exec git tag v1.0.0
+
+thoth add added minor A feature
+thoth release 1.1.0
+exec sh -c 'echo "[1.1.0]: https://example.com/1.1.0" >> CHANGELOG.md'
+thoth check
+stdout 'no problems'
+
+exec sed -i 's/- A bug/- A different bug/' CHANGELOG.md
+! thoth check
+stdout 'the 1\.0\.0 section differs from tag v1\.0\.0.*git show v1\.0\.0:\./CHANGELOG\.md'

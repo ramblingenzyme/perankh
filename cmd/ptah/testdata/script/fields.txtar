@@ -1,0 +1,74 @@
+# Fields a project adds to the schema: ptah sets them with -f and leaves
+# their checks to recutils, except naming enum values.
+ptah init
+exec sed -i 's/^%auto: Created$/&\n%type: Estimate int\n%type: Area enum frontend backend\n%type: Owner line/' tasks.rec
+grep '^%type: Area enum' tasks.rec
+cp tasks.rec base
+let x ptah add -f Area=backend -f Estimate=3 -f Owner= x
+ptah show $x -rec
+stdout '^Area: backend$'
+stdout '^Estimate: 3$'
+! stdout Owner
+ptah set $x -f Estimate= -f Owner=sam
+ptah show $x -rec
+cp stdout rec
+! stdout Estimate
+stdout '^Owner: sam$'
+
+! ptah set $x -f Area=fronted
+stderr 'unknown area "fronted" \(one of: frontend backend\)'
+! ptah set $x -f Estimate=lots
+stderr 'Estimate is int'
+! ptah set $x -f Estmate=3
+stderr 'fields -f can set: Estimate Area Owner'
+! ptah set $x -f Status=Done
+stderr 'use ptah mv'
+! ptah set $x -f Owner
+stderr 'want Name=value'
+! ptah set $x -f Owner=a -f Owner=b
+stderr 'given twice'
+ptah show $x -rec
+cmp stdout rec
+
+# ls and board filter by them. One name repeated is any-of; different names
+# all must match; what could only match nothing is refused.
+cp base tasks.rec
+let be ptah add -f Area=backend -f Owner=sam be
+let fe ptah add -f Area=frontend -f Owner=amy fe
+let both ptah add -f Area=backend -f Owner=amy both
+let plain ptah add plain
+ptah ls -f Area=backend
+stdout \A$be.*\n$both.*\n\z
+ptah ls -f Area=backend -f Area=frontend
+stdout \A$be.*\n$fe.*\n$both.*\n\z
+ptah ls -f Owner=amy -f Area=backend
+stdout \A$both.*\n\z
+ptah ls -f Owner=nope
+! stdout .
+ptah ls -f Area=backend -f Area=frontend -f Owner=amy
+stdout \A$fe.*\n$both.*\n\z
+ptah board -w 60 -f Area=frontend
+stdout $fe
+! stdout $be|$both|$plain
+! ptah ls -f Area=fronted
+stderr 'unknown Area "fronted" \(one of: frontend backend\)'
+! ptah ls -f Status=Done
+stderr 'use -s'
+! ptah ls -f Owner
+stderr 'want Name=value'
+! ptah ls -f Arra=backend
+stderr 'not a field you can filter'
+
+# Date ranges. Everything was created today; close one for a Closed date.
+let today date +%F
+ptah close $be
+ptah ls -a -closed $today..$today
+stdout \A$be.*\n\z
+ptah ls -a -closed 2000-01-01..2000-12-31
+! stdout .
+ptah ls -created ..$today
+stdout \A$fe.*\n$both.*\n$plain.*\n\z
+ptah ls -created 2099-01-01..
+! stdout .
+! ptah ls -created nonsense
+stderr 'want YYYY-MM-DD'

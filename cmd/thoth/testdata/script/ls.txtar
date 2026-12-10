@@ -1,0 +1,20 @@
+mkdir .git
+thoth ls
+stdout 'no unreleased changes'
+thoth add fixed patch A bug
+thoth add added minor A feature
+thoth ls
+stdout '(?s)Added.*A feature.*Fixed.*A bug'
+! stdout 'gitkeep|One file'
+cp changes/README.md changes/fixed/.gitkeep
+thoth ls
+! stdout 'gitkeep|One file'
+mkdir changes/fix
+cp changes/README.md changes/fix/typo.md
+! thoth ls
+stderr 'isn.t a category'
+! thoth ls x
+stderr 'usage: thoth ls'
+
+-- changes/README.md --
+One file per change.

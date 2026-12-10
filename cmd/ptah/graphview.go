@@ -6,6 +6,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"perankh/internal/cli"
 )
 
 // Views of the task graph. tree reads it as goals and what they need, in
@@ -20,7 +22,7 @@ func cmdTree(d *db, args []string, out io.Writer) error {
 	all := fl.Bool("a", false, "include closed tasks")
 	pos := parseInterspersed(fl, args)
 	if len(pos) > 1 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	tp := d.newTreePrinter(out, d.visible(*all))
 
@@ -84,7 +86,7 @@ func (d *db) newTreePrinter(out io.Writer, shown func(id string) bool) *treePrin
 }
 
 func (tp *treePrinter) shownOnly(ids []string) []record {
-	return tp.d.lookup(slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !tp.shown(id) }))
+	return tp.d.lookup(where(ids, tp.shown))
 }
 
 func (tp *treePrinter) kids(t record) []record { return tp.shownOnly(tp.d.from("Parent", t.id())) }
@@ -93,12 +95,13 @@ func (tp *treePrinter) waiters(t record) []record {
 	return tp.shownOnly(tp.d.from("BlockedBy", t.id()))
 }
 
-func (tp *treePrinter) print(root record) { tp.walk(root, "", "", "", "") }
+func (tp *treePrinter) print(root record) { tp.walk(root, "", "") }
 
-func (tp *treePrinter) walk(t record, prefix, branch, rest, rel string) {
+// walk prints t after lead, and what's under it after indent.
+func (tp *treePrinter) walk(t record, lead, indent string) {
 	d := tp.d
 	if tp.printed[t.id()] {
-		fmt.Fprintf(tp.out, "%s%s%s%s (above)\n", prefix, branch, rel, t.id())
+		fmt.Fprintf(tp.out, "%s%s (above)\n", lead, t.id())
 		return
 	}
 	tp.printed[t.id()] = true
@@ -106,10 +109,10 @@ func (tp *treePrinter) walk(t record, prefix, branch, rest, rel string) {
 	if tp.ready[t.id()] {
 		line += "  ← ready"
 	}
-	fmt.Fprintln(tp.out, prefix+branch+rel+line)
+	fmt.Fprintln(tp.out, lead+line)
 
 	kids := tp.kids(t)
-	needs := slices.DeleteFunc(tp.shownOnly(t.blockedBy()), func(b record) bool { return b.parent() == t.id() })
+	needs := where(tp.shownOnly(t.blockedBy()), func(b record) bool { return b.parent() != t.id() })
 	d.sortByStatusPriority(kids)
 	d.sortByStatusPriority(needs)
 	// A child its siblings wait on goes first, so it prints in full in its
@@ -124,11 +127,11 @@ func (tp *treePrinter) walk(t record, prefix, branch, rest, rel string) {
 		if i >= len(kids) {
 			rel = "needs  "
 		}
+		branch, under := "├─ ", "│  "
 		if i == n-1 {
-			tp.walk(k, prefix+rest, "└─ ", "   ", rel)
-		} else {
-			tp.walk(k, prefix+rest, "├─ ", "│  ", rel)
+			branch, under = "└─ ", "   "
 		}
+		tp.walk(k, indent+branch+rel, indent+under)
 	}
 }
 
@@ -147,9 +150,7 @@ func (tp *treePrinter) goals(t record) []record {
 			roots = append(roots, cur)
 		}
 		for _, u := range up {
-			if !slices.Contains(seen, u.id()) {
-				seen = append(seen, u.id())
-			}
+			seen = union(seen, u.id())
 		}
 	}
 	return roots
@@ -157,13 +158,12 @@ func (tp *treePrinter) goals(t record) []record {
 
 // meta is a task's ID and state, for views that lead with the title.
 func (d *db) meta(t record) string {
-	parts := []string{t.id(), t.status()}
-	for _, v := range []string{t.priority(), t.typ()} {
-		if v != "" {
-			parts = append(parts, v)
-		}
-	}
-	return strings.Join(parts, " · ")
+	return dotted(t.id(), t.status(), t.priority(), t.typ())
+}
+
+// dotted joins the parts that aren't empty.
+func dotted(parts ...string) string {
+	return strings.Join(where(parts, func(p string) bool { return p != "" }), " · ")
 }
 
 // cmdGraph prints the task graph as graphviz DOT, for dot -Tsvg. Blockers
@@ -175,13 +175,10 @@ func cmdGraph(d *db, args []string, out io.Writer) error {
 	all := fl.Bool("a", false, "include closed tasks")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	shown := d.visible(*all)
-	ready := map[string]bool{}
-	for _, t := range d.ready() {
-		ready[t.id()] = true
-	}
+	tp := d.newTreePrinter(out, shown)
 
 	fmt.Fprint(out, `digraph tasks {
   rankdir=LR; nodesep=0.25; ranksep=0.6; pack=true; packmode="array_u";
@@ -192,19 +189,14 @@ func cmdGraph(d *db, args []string, out io.Writer) error {
 `)
 	var emit func(t record, indent string)
 	emit = func(t record, indent string) {
-		var kids []record
-		for _, k := range d.lookup(d.from("Parent", t.id())) {
-			if shown(k.id()) {
-				kids = append(kids, k)
-			}
-		}
+		kids := tp.kids(t)
 		if len(kids) == 0 {
-			fmt.Fprintf(out, "%s%s\n", indent, d.dotNode(t, ready))
+			fmt.Fprintf(out, "%s%s\n", indent, d.dotNode(t, tp.ready))
 			return
 		}
 		fmt.Fprintf(out, "%ssubgraph %s {\n", indent, dotID("cluster_"+t.id()))
 		fmt.Fprintf(out, "%s  style=\"rounded,filled\"; fillcolor=\"#f3f4f6\"; color=\"#d1d5db\"; label=\"\";\n", indent)
-		fmt.Fprintf(out, "%s  %s\n", indent, d.dotNode(t, ready))
+		fmt.Fprintf(out, "%s  %s\n", indent, d.dotNode(t, tp.ready))
 		for _, k := range kids {
 			emit(k, indent+"  ")
 		}
@@ -213,8 +205,8 @@ func cmdGraph(d *db, args []string, out io.Writer) error {
 	// Roots only: emit nests the rest. A task whose parent is hidden or
 	// missing is a root here. Linked roots go first: dot packs components in
 	// input order, and the chains are what the reader came for.
-	roots := slices.DeleteFunc(slices.Clone(d.tasks), func(t record) bool {
-		return !shown(t.id()) || shown(t.parent())
+	roots := where(d.tasks, func(t record) bool {
+		return shown(t.id()) && !shown(t.parent())
 	})
 	unlinked := func(t record) bool {
 		return len(d.linkedFrom(t.id())) == 0 && len(t.blockedBy()) == 0 && len(t.related()) == 0

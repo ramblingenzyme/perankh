@@ -158,7 +158,7 @@ three-way merge, and views.</p>
 <tr><td><code>edit.go</code></td><td><code>ptah edit</code>: the editor loop, the guide each session ends with (built from the schema, like git's commit template), the save that rechecks for concurrent changes, the no-terminal guard.</td><td><code>cmdEdit</code>, <code>saveEdit</code></td></tr>
 <tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge, dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
 <tr><td><code>merge.go</code></td><td>The three-way merge by task and field, from git's index stages.</td><td><code>merge3</code></td></tr>
-<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one, and the read-only archive view <code>ptah show</code> falls back to.</td><td><code>cmdArchive</code>, <code>archivedView</code></td></tr>
+<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one, and the read-only archive view <code>ptah show</code> falls back to.</td><td><code>cmdArchive</code>, <code>withArchive</code></td></tr>
 <tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
 <tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
@@ -393,7 +393,7 @@ checks the DOT parses when <code>dot</code> is present).</p>
 <ul>
 <li><strong>A new command:</strong> a row in <code>commands</code> and a
 <code>cmdX(d *db, args []string, out io.Writer) error</code>. Pick its access level; parse
-its arguments with <code>newFlags</code>, or <code>positional</code> if it has no flags, so
+its arguments with <code>newFlags</code>, or wrap it in <code>flagless</code> if it has no flags, so
 <code>-h</code> works; do multi-call writes in one <code>transaction</code>; return
 <code>errUsage</code> for bad arguments. It goes in <code>main.go</code> unless it is its own concern.</li>
 <li><strong>A new field with meaning:</strong> an accessor in <code>record.go</code> and an

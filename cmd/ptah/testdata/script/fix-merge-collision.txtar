@@ -1,0 +1,47 @@
+# Both branches retitle x, and both create a task with ID zzzz; theirs also
+# makes a task blocked by its own zzzz.
+exec git init -q -b main
+ptah init
+let x ptah add x
+exec git add tasks.rec
+exec git commit -qm base
+
+exec git checkout -qb theirs
+exec recset -t Task -e Id="$x" -f Title -s 'x theirs' tasks.rec
+exec recins -t Task -f Id -v zzzz -f Title -v 'theirs zzzz' -f Status -v ToDo tasks.rec
+let waiter ptah add waiter
+ptah link $waiter blocked-by zzzz
+exec git commit -qam theirs
+
+exec git checkout -q main
+exec recset -t Task -e Id="$x" -f Title -s 'x ours' tasks.rec
+exec recins -t Task -f Id -v zzzz -f Title -v 'ours zzzz' -f Status -v ToDo tasks.rec
+exec git commit -qam ours
+! exec git merge -q theirs
+
+# The rename draws an ID, which needs a readable archive.
+cp conflicted tasks-archive.rec
+! ptah fix -write
+stderr 'conflict markers at tasks-archive.rec'
+rm tasks-archive.rec
+! ptah fix -write
+stderr $x' Title'
+stdout 'rename zzzz → \w{4}'
+
+# Markers surround only the Title field; resolve it the way a person would.
+grep '^<<<<<<< ours \(ptah\)\nTitle: x ours\n=======\nTitle: x theirs\n>>>>>>> theirs \(ptah\)\n' tasks.rec
+exec sed -i -e '/^<<<<<<< /d' -e '/^=======/,/^>>>>>>> /d' tasks.rec
+# Still mid-merge as far as git knows; -write must not merge again over the
+# hand resolution.
+ptah fix -write
+! stdout merged
+ptah show $x
+stdout '\A'$x'  x ours\n'
+ptah show zzzz
+stdout '\Azzzz  ours zzzz\n'
+let renamed recsel -t Task -e 'Title = "theirs zzzz"' -P Id tasks.rec
+ptah show $waiter
+stdout '^Blocked by:\n'$renamed'.*theirs zzzz'
+
+-- conflicted --
+<<<<<<< HEAD

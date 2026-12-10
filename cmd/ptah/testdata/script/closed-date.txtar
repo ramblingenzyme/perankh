@@ -1,0 +1,22 @@
+ptah init
+let x ptah add x
+ptah mv $x Done
+let stamped recsel -t Task -P Closed tasks.rec
+stdout '\A[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\n'
+ptah mv $x WontDo
+let kept recsel -t Task -P Closed tasks.rec
+cmpenv stdout stamped
+ptah mv $x ToDo
+grep -count=1 '^Title: x$' tasks.rec
+! grep '^Closed: ' tasks.rec
+
+# edit can close and backdate in one go.
+env EDITOR='sh '$WORK/editor.sh VISUAL= PTAH_EDIT_NO_TTY=1
+ptah edit $x
+grep '^Closed: Mon, 01 Jan 2024 09:00:00 \+0000$' tasks.rec
+
+-- editor.sh --
+sed -i 's/^Status: .*/Status: Done/' "$1"
+echo 'Closed: Mon, 01 Jan 2024 09:00:00 +0000' >> "$1"
+-- stamped --
+$stamped

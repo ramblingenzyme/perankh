@@ -1,0 +1,32 @@
+ptah init
+let epic ptah add -t Epic epic
+let story ptah add -t Story -p $epic story
+let sub ptah add -t Subtask -p $story sub
+let leaf ptah add -p $sub leaf under sub
+let outside ptah add -b $sub outside
+
+# Declining deletes nothing.
+cp tasks.rec before
+stdin no
+! ptah rm -r $story
+stderr 'Delete these 3 tasks\?'
+cmp tasks.rec before
+
+# Confirming lists the subtree, deletes it, and unlinks survivors.
+stdin yes
+ptah rm -r $story
+stderr ^$story
+stderr ^$sub
+stderr ^$leaf
+stdout 'unlink '$outside' BlockedBy '$sub
+ptah ls -a
+stdout \A$epic.*\n$outside.*\n\z
+
+# No children: nothing to confirm.
+ptah rm -r $outside
+! stderr 'Delete these'
+
+-- no --
+n
+-- yes --
+y

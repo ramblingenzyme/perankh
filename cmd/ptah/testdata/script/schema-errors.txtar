@@ -1,0 +1,60 @@
+# A hand-edited schema that ptah can't work with is refused on every command,
+# with an error naming the directive and the bad value.
+ptah init
+cp tasks.rec clean.rec
+
+exec sed 's/^%ptah_closed: Done$/%ptah_closed: Finished/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%ptah_closed: "Finished" is not a Status value'
+
+exec sed 's/^%ptah_closed: Done$/%ptah_closed: ToDo/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '"ToDo" is the default for new tasks, so it must be open'
+
+exec sed 's/^%ptah_level: Subtask$/%ptah_level: Subtask Chore/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%ptah_level: "Chore" is not a Type value'
+
+exec sed 's/^%ptah_level: Subtask$/%ptah_level: Subtask Bug/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%ptah_level: "Bug" is on more than one level'
+
+exec sed 's/^%type: Status enum .*$/%type: Status line/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr 'Status must be an enum'
+
+exec sed '/^%type: Status enum /d' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr 'missing %type: Status enum'
+
+exec sed 's/^%type: Priority enum P0 P1 P2 P3 P4$/%type: Priority int/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr 'Priority must be an enum or a range, e.g.'
+
+exec sed 's/^%type: Priority enum P0 P1 P2 P3 P4$/%type: Priority range MIN 100/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr 'ptah needs whole-number bounds, like range 1 100'
+
+exec sed 's/^%type: Priority enum P0 P1 P2 P3 P4$/%type: Priority range 1 100\n%ptah_urgent: 50/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%ptah_urgent: "50" must be one end of the Priority range: 1 or 100'
+
+exec sed 's/^%type: Priority enum P0 P1 P2 P3 P4$/%type: Priority enum P0 P1 P2 P3 P4\n%ptah_urgent: P0/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%ptah_urgent: only for a range Priority'
+
+# rt's directives name the migration.
+exec sed 's/%ptah_/%rt_/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr 'sed -i ''s/%rt_/%ptah_/'' tasks.rec'

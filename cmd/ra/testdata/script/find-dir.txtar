@@ -1,0 +1,33 @@
+# MADR's directory needs no .adr-dir.
+mkdir docs/decisions
+ra new x
+stdout '\Adocs/decisions/0001-x.md\n\z'
+
+# Two usual directories: ra won't guess.
+mkdir doc/adr
+! ra check
+stderr 'docs/decisions and doc/adr.*\.adr-dir'
+
+# .adr-dir wins, read from a subdirectory, with adr-tools' trailing newline.
+mkdir architecture/records src
+cp marker .adr-dir
+cd src
+ra new y
+stdout '\A\.\./architecture/records/0001-y.md\n\z'
+cd ..
+ra onboard
+stdout 'Skip: ADRs live in architecture/records'
+
+cp missing .adr-dir
+! ra check
+stderr 'names nowhere, which isn.t a directory'
+cp blank .adr-dir
+! ra check
+stderr '\.adr-dir is empty'
+
+-- marker --
+architecture/records
+-- missing --
+nowhere
+-- blank --
+  

@@ -1,0 +1,46 @@
+# release -n shows the section and changes nothing: no CHANGELOG.md edit, no
+# deleted changes, no changes/categories.
+let today date +%F
+mkdir .git
+cp CHANGELOG.md before
+thoth release -n 1.1.0
+cmpenv stdout want
+# Bare -n resolves the next version the way a bare release would.
+thoth release -n
+stdout '^## \[1\.1\.0\] - '
+# And refuses what release would.
+! thoth release -n 0.5.0
+stderr 'is older than'
+cmp CHANGELOG.md before
+exists changes/added/bulk-import.md
+! exists changes/categories
+
+# The link definition a release would add shows too.
+cp linked CHANGELOG.md
+thoth release -n 1.3.0
+stdout '^\[1.3.0\]: https://e.com/c/compare/v1.2.0\.\.\.v1.3.0$'
+cmp CHANGELOG.md linked
+
+-- CHANGELOG.md --
+# Changelog
+
+## [1.0.0] - 2026-01-01
+-- changes/added/bulk-import.md --
+---
+bump: minor
+---
+Bulk import
+-- want --
+## [1.1.0] - $today
+
+### Added
+
+- Bulk import
+-- linked --
+# Changelog
+
+## [1.2.0] - 2026-01-01
+
+- Older
+
+[1.2.0]: https://e.com/c/compare/v1.1.0...v1.2.0

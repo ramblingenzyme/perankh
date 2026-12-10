@@ -1,0 +1,13 @@
+mkdir docs/adr
+ra new Store tasks in one file
+! ra amend 1 Archive
+stderr 'can be amended'
+exec sed -i 's/^status: proposed/status: accepted/' docs/adr/0001-store-tasks-in-one-file.md
+ra amend 1 Archive closed tasks
+exec sed -i 's/^status: proposed/status: accepted/' docs/adr/0002-archive-closed-tasks.md
+ra amend 1 Split by year
+grep '^status: amended by \[ADR-0002\]\(0002-archive-closed-tasks.md\), \[ADR-0003\]\(0003-split-by-year.md\)$' docs/adr/0001-store-tasks-in-one-file.md
+grep 'Amends \[ADR-0001\]\(0001-store-tasks-in-one-file.md\)\.' docs/adr/0003-split-by-year.md
+# An amended decision can still be replaced outright.
+ra supersede 1 Use a database
+ra check

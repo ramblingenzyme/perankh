@@ -1,0 +1,87 @@
+ptah init
+let x ptah add -l ui -l db -d one${NL}two first
+cp tasks.rec before
+
+# Without a terminal an interactive editor would hang the caller.
+env EDITOR=false VISUAL= PTAH_EDIT_NO_TTY=
+! ptah edit $x
+stderr 'ptah set'
+
+# Writes change only the lines that changed, so diffs of tasks.rec stay
+# reviewable.
+ptah mv $x InProgress
+exec sed 's/^Status: ToDo/Status: InProgress/' before
+cmp stdout tasks.rec
+cp tasks.rec before
+env PTAH_EDIT_NO_TTY=1 EDITOR='sh '$WORK/rename.sh
+ptah edit $x
+exec sed -e 's/^Title: first/Title: renamed/' -e '/^Label: ui/d' before
+cmp stdout tasks.rec
+
+# A task changed behind the editor's back: the second round shows both
+# versions.
+let y ptah add original
+env EDITOR='sh '$WORK/conflict.sh
+ptah edit $y
+grep 'Title: mine' seen
+grep '# Status: InProgress' seen
+ptah show $y
+stdout \A$y'  reconciled\n'
+
+# A value's second line without "+ " would otherwise become a field named
+# after the line.
+let z ptah add task
+env EDITOR='sh '$WORK/bare-line.sh
+ptah edit $z
+ptah show $z
+stdout '\nfirst\nsecond\n\z'
+
+# Errors name the accepted values, like set's, rather than recfix's.
+env EDITOR='sh '$WORK/enum.sh
+ptah edit $z
+ptah show $z
+stdout 'Priority: +P1'
+
+# The editor opens with a guide built from the schema, like git's commit
+# template, and a field added below the guide still belongs to the record.
+let w ptah add task
+env EDITOR='sh '$WORK/guide.sh
+ptah edit $w
+grep 'Status: ToDo\n#\n# Editing task '$w guide
+grep 'an empty\n# file cancels the edit' guide
+grep '"\+ "' guide
+grep '^#   Id +must stay '$w'$' guide
+grep '^#   Status +ToDo InProgress Done WontDo; required, once$' guide
+grep '^#   Priority +P0 P1 P2 P3 P4, most urgent first; once$' guide
+grep '^#   Label +matching /\^\[a-z0-9-\]\+\$/$' guide
+grep '^#   Note +any text$' guide
+ptah show $w
+stdout 'Labels: +ui'
+
+-- rename.sh --
+sed -i -e 's/^Title: first/Title: renamed/' -e '/^Label: ui/d' "$1"
+-- conflict.sh --
+if grep -q 'changed while you were editing' "$1"; then
+	cp "$1" seen
+	sed -i 's/^Title: .*/Title: reconciled/' "$1"
+else
+	ptah mv $(sed -n 's/^Id: //p' "$1") InProgress
+	sed -i 's/^Title: .*/Title: mine/' "$1"
+fi
+-- bare-line.sh --
+if grep -q '^# Not saved: not a field: "second"' "$1"; then
+	sed -i -e '/^#/d' -e 's/^second$/+ second/' "$1"
+else
+	printf 'Description: first\nsecond\n' >> "$1"
+fi
+-- enum.sh --
+if grep -q '^# Not saved: unknown priority "P9" (one of: P0 P1 P2 P3 P4)' "$1"; then
+	sed -i -e '/^#/d' -e 's/^Priority: P9$/Priority: P1/' "$1"
+elif grep -q '^# Not saved' "$1"; then
+	: > "$1"
+else
+	echo 'Priority: P9' >> "$1"
+fi
+-- guide.sh --
+cp "$1" guide
+echo 'Label: ui' >> "$1"

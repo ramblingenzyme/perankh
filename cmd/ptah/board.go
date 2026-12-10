@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"perankh/internal/cli"
 )
 
 const (
@@ -25,7 +27,7 @@ func cmdBoard(d *db, args []string, out io.Writer) error {
 	f := filterFlags(fl, d)
 	fl.Parse(args)
 	if fl.NArg() > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	if err := f.check(d); err != nil {
 		return err
@@ -174,16 +176,11 @@ func (d *db) drawCard(t record, wide int, closed bool) []line {
 	if !closed && len(d.openBlockers(t)) > 0 {
 		head = append(head, span{"! ", red})
 	}
-	meta := []string{t.id()}
-	for _, v := range []string{t.priority(), t.typ()} {
-		if v != "" {
-			meta = append(meta, v)
-		}
-	}
+	status := ""
 	if closed && t.status() != d.statuses[d.closed] {
-		meta = append(meta, t.status())
+		status = t.status()
 	}
-	head = append(head, span{fit(strings.Join(meta, " · "), text-head.width()), style})
+	head = append(head, span{fit(dotted(t.id(), t.priority(), t.typ(), status), text-head.width()), style})
 
 	body := []line{head}
 	for _, l := range wrap(t.title(), text, 2) {

@@ -1,0 +1,48 @@
+exec git init -q -b main
+ptah init
+let a ptah add alpha
+let b ptah add beta
+let c ptah add gamma
+exec git add tasks.rec
+exec git commit -qm base
+
+exec git checkout -qb theirs
+exec recset -t Task -e Id="$a" -f Title -s 'alpha theirs' tasks.rec
+exec recset -t Task -e Id="$b" -f Label -a api tasks.rec
+ptah rm $c
+let theirsNew ptah add theirs new
+exec git commit -qam theirs
+
+exec git checkout -q main
+ptah mv $a InProgress
+exec recset -t Task -e Id="$b" -f Label -a ui tasks.rec
+let oursNew ptah add ours new
+exec git commit -qam ours
+
+! exec git merge -q theirs
+! ptah fix
+stderr 'conflict markers'
+ptah fix -write
+
+# Each side's change to a different field survives, labels merge as a set,
+# adds from both sides stay, theirs' delete holds.
+ptah show $a
+stdout 'alpha theirs'
+stdout InProgress
+ptah show $b
+stdout 'Labels: +ui, api'
+ptah ls -a
+stdout $theirsNew
+stdout $oursNew
+! stdout $c
+grep '\A# Task database for ptah\.' tasks.rec
+
+# Dangling references: reported and previewed, then removed by -write.
+exec recset -t Task -e Id="$a" -f BlockedBy -a zzzz tasks.rec
+! ptah fix
+stdout 'BlockedBy zzzz: no such task'
+stdout 'would:\n  unlink '$a' BlockedBy zzzz'
+ptah fix -write
+stdout 'unlink '$a' BlockedBy zzzz'
+ptah fix
+stdout '\Ano problems\n\z'

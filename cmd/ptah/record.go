@@ -29,6 +29,12 @@ func (r record) all(name string) []string {
 	return vs
 }
 
+// words splits name's values, joined, on whitespace: how a descriptor lists
+// field names.
+func (r record) words(name string) []string {
+	return strings.Fields(strings.Join(r.all(name), " "))
+}
+
 // with returns a copy of r with name's first value set to value, appended if
 // absent, removed if value is empty.
 func (r record) with(name, value string) record {
@@ -53,7 +59,16 @@ func (r record) plus(name, value string) record {
 
 // without returns a copy of r with every name field holding value removed.
 func (r record) without(name, value string) record {
-	return slices.DeleteFunc(slices.Clone(r), func(f field) bool { return f.name == name && f.value == value })
+	return where(r, func(f field) bool { return f != field{name, value} })
+}
+
+// fieldNames lists the names recs use, each once, in order of appearance.
+func fieldNames(recs ...record) []string {
+	var names []string
+	for _, f := range slices.Concat(recs...) {
+		names = union(names, f.name)
+	}
+	return names
 }
 
 func (r record) String() string {
@@ -94,15 +109,15 @@ func parseRecords(s string) []record {
 // dateFormat matches what recutils' %auto writes for Created.
 const dateFormat = time.RFC1123Z
 
-// closedFormats: ptah writes dateFormat, but recfix accepts any date getdate
+// dateFormats: ptah writes dateFormat, but recfix accepts any date getdate
 // parses, so hand-written dates come in other shapes. These are the common
 // ones; anything else sorts as undated.
-var closedFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
+var dateFormats = []string{dateFormat, time.RFC1123, time.RFC3339, time.DateTime, time.DateOnly}
 
 // recDate parses a date field (Created, Closed) through the accepted formats,
 // returning zero when it is empty or unreadable.
 func recDate(t record, name string) time.Time {
-	for _, f := range closedFormats {
+	for _, f := range dateFormats {
 		if at, err := time.Parse(f, t.get(name)); err == nil {
 			return at
 		}

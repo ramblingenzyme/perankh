@@ -1,0 +1,13 @@
+# Changelog: one file per change, released into CHANGELOG.md
+
+- When you make a change a user would notice, record it in the same commit: thoth add <category> <bump> text
+- Bump major if the change breaks something users rely on, minor if it adds something, else patch. Before 1.0, each lands one level lower: major takes 0.4.2 to 0.5.0
+- Write for users: what they can now do, or what behaves differently. Not how it was done, and no task IDs or commit hashes
+- Skip refactors, tests, internal renames and anything else users can't see
+- Use the categories below; list a new one in changes/categories only with the user's agreement
+- To correct an unreleased change, edit its file; to drop it, delete the file
+- Never edit a released section of CHANGELOG.md: a correction goes in a new change
+- Only the user releases: run thoth release only when asked
+- After editing changes/ or a merge: thoth check, which names the fix for each problem
+
+# Categories

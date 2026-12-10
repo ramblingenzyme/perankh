@@ -1,0 +1,57 @@
+ptah init
+let epic ptah add -t Epic epic
+let story ptah add -t Story story
+let sub ptah add -t Subtask sub
+let waiting ptah add waiting
+let blocker ptah add blocker
+ptah link $story parent $epic
+ptah link $sub parent $story
+ptah link $waiting blocked-by $blocker
+ptah link $waiting related $blocker
+
+# Containers wait for their children; blocked tasks wait for blockers.
+ptah next
+stdout \A$sub.*\n$blocker.*\n\z
+exec recset -t Task -e Id="$blocker" -f Status -s Done tasks.rec
+ptah next
+stdout \A$sub.*\n$waiting.*\n\z
+exec recset -t Task -e Id="$sub" -f Status -s Done tasks.rec
+ptah next
+stdout \A$story.*\n$waiting.*\n\z
+
+# Both directions of every relation.
+ptah show $story
+stdout ^Parent:\n$epic
+stdout ^Children:\n$sub
+ptah show $waiting
+stdout '^Blocked by:\n'$blocker
+stdout ^Related:\n$blocker
+ptah show $blocker
+stdout ^Blocks:\n$waiting
+stdout ^Related:\n$waiting
+
+# A dangling blocker can't block, and show keeps it visible.
+exec recset -t Task -e Id="$story" -f BlockedBy -a zzzz tasks.rec
+ptah next
+stdout \A$story.*\n$waiting.*\n\z
+ptah show $story
+stdout 'zzzz.*\(no such task\)'
+
+# Started work comes first, though story was created earlier.
+ptah mv $waiting InProgress
+ptah next
+stdout \A$waiting
+
+# A blocker on the epic holds back the story under it too.
+ptah unlink $story blocked-by zzzz
+let epicBlocker ptah add epic blocker
+ptah link $epic blocked-by $epicBlocker
+ptah next
+stdout \A$waiting.*\n$epicBlocker.*\n\z
+
+# But a parent waiting on its own child doesn't block that child.
+ptah unlink $epic blocked-by $epicBlocker
+let part ptah add -t Subtask -p $story part
+ptah link $story blocked-by $part
+ptah next
+stdout \A$waiting.*\n$epicBlocker.*\n$part.*\n\z

@@ -17,16 +17,13 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"perankh/internal/cli"
+	"perankh/internal/files"
 )
 
 //go:embed template.rec
 var template string
-
-type command struct {
-	name, args, summary string
-	access              access
-	run                 func(d *db, args []string, out io.Writer) error
-}
 
 type access int
 
@@ -42,101 +39,68 @@ const (
 	noDB
 )
 
-// commands is filled in init, not declared with its value: the commands
-// reach it through newFlags for their help, which would be an
-// initialization cycle.
-var commands []command
+// app is filled in init, not declared with its value: the commands reach it
+// through newFlags for their help, which would be an initialization cycle.
+var app cli.Tool
 
 func init() {
-	commands = []command{
-		{"init", "", "create tasks.rec in the current directory", noDB, cmdInit},
-		{"onboard", "", "steps for an agent setting up ptah here", noDB, cmdOnboard},
-		{"prime", "", "agent briefing: workflow, work in progress, goals", readDB, cmdPrime},
-		{"ls", "[flags]", "list open tasks; -a for all", readDB, cmdLs},
-		{"show", "[-rec] <id>", "a task, its relations and notes", readDB, cmdShow},
-		{"next", "[-rec]", "tasks ready to work on, started ones first", readDB, cmdNext},
-		{"tree", "[-a] [id]", "goals and what they need", readDB, cmdTree},
-		{"board", "[flags]", "kanban board; closed statuses share a column", readDB, cmdBoard},
-		{"graph", "[-a]", "the task graph in graphviz DOT; pipe to dot -Tsvg", readDB, cmdGraph},
-		{"add", "[flags] title", "add a task, print its ID", writeDB, cmdAdd},
-		{"start", "<id>", "mark a task started, e.g. InProgress", writeDB, cmdStart},
-		{"close", "<id> [note]", "mark a task done, e.g. Done, with optional note", writeDB, cmdClose},
-		{"mv", "<id> <status>", "set a task's status, e.g. WontDo", writeDB, cmdMv},
-		{"set", "<id> [flags] [title]", "change fields; an empty value clears one", writeDB, cmdSet},
-		{"note", "<id> text", "append a dated note to a task", writeDB, cmdNote},
-		{"edit", "<id>", "edit a task in $VISUAL or $EDITOR", readDB, cmdEdit},
-		{"link", "<id> <relation> <id>", "link tasks: parent, blocked-by or related", writeDB, cmdLink},
-		{"unlink", "<id> <relation> <id>", "remove a link", writeDB, cmdUnlink},
-		{"rm", "[-r] <id>", "delete a task and links to it; -r its subtree", readDB, cmdRm},
-		{"archive", "[flags] [id...]", "move closed tasks to " + archiveFile, writeDB, cmdArchive},
-		{"fix", "[-write]", "report problems; -write repairs what it can", noDB, cmdFix},
-	}
+	app = cli.Tool{Name: "ptah", Flags: true, Footer: "ptah <command> -h for a command's flags.", Commands: []cli.Command{
+		{Name: "init", Args: "", Summary: "create tasks.rec in the current directory", Run: over(noDB, flagless("init", 0, 0, cmdInit))},
+		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
+		{Name: "prime", Args: "", Summary: "agent briefing: workflow, work in progress, goals", Run: over(readDB, flagless("prime", 0, 0, cmdPrime))},
+		{Name: "ls", Args: "[flags]", Summary: "list open tasks; -a for all", Run: over(readDB, cmdLs)},
+		{Name: "show", Args: "[-rec] <id>", Summary: "a task, its relations and notes", Run: over(readDB, cmdShow)},
+		{Name: "next", Args: "[-rec]", Summary: "tasks ready to work on, started ones first", Run: over(readDB, cmdNext)},
+		{Name: "tree", Args: "[-a] [id]", Summary: "goals and what they need", Run: over(readDB, cmdTree)},
+		{Name: "board", Args: "[flags]", Summary: "kanban board; closed statuses share a column", Run: over(readDB, cmdBoard)},
+		{Name: "graph", Args: "[-a]", Summary: "the task graph in graphviz DOT; pipe to dot -Tsvg", Run: over(readDB, cmdGraph)},
+		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
+		{Name: "start", Args: "<id>", Summary: "mark a task started, e.g. InProgress", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
+		{Name: "close", Args: "<id> [note]", Summary: "mark a task done, e.g. Done, with optional note", Run: over(writeDB, flagless("close", 1, -1, cmdClose))},
+		{Name: "mv", Args: "<id> <status>", Summary: "set a task's status, e.g. WontDo", Run: over(writeDB, flagless("mv", 2, 2, cmdMv))},
+		{Name: "set", Args: "<id> [flags] [title]", Summary: "change fields; an empty value clears one", Run: over(writeDB, cmdSet)},
+		{Name: "note", Args: "<id> text", Summary: "append a dated note to a task", Run: over(writeDB, flagless("note", 2, -1, cmdNote))},
+		{Name: "edit", Args: "<id>", Summary: "edit a task in $VISUAL or $EDITOR", Run: over(readDB, flagless("edit", 1, 1, cmdEdit))},
+		{Name: "link", Args: "<id> <relation> <id>", Summary: "link tasks: parent, blocked-by or related", Run: over(writeDB, flagless("link", 3, 3, cmdLink))},
+		{Name: "unlink", Args: "<id> <relation> <id>", Summary: "remove a link", Run: over(writeDB, flagless("unlink", 3, 3, cmdUnlink))},
+		{Name: "rm", Args: "[-r] <id>", Summary: "delete a task and links to it; -r its subtree", Run: over(readDB, cmdRm)},
+		{Name: "archive", Args: "[flags] [id...]", Summary: "move closed tasks to " + archiveFile, Run: over(writeDB, cmdArchive)},
+		{Name: "fix", Args: "[-write]", Summary: "report problems; -write repairs what it can", Run: over(noDB, cmdFix)},
+	}}
 }
-
-// errUsage from a command makes run print that command's usage line.
-var errUsage = errors.New("usage")
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "ptah:", err)
-		os.Exit(1)
-	}
+	os.Exit(app.Main())
 }
 
-func run(args []string, out io.Writer) error {
-	if len(args) == 0 {
-		return errors.New(usage())
-	}
-	if _, err := exec.LookPath("recsel"); err != nil {
-		return errors.New("GNU recutils not found on PATH")
-	}
-	i := slices.IndexFunc(commands, func(c command) bool { return c.name == args[0] })
-	if i < 0 {
-		return fmt.Errorf("unknown command %q\n%s", args[0], usage())
-	}
-	c := commands[i]
-	if len(args) > 1 && isHelp(args[1]) {
-		return c.run(helpDB(), args[1:], out)
-	}
-	var d *db
-	if c.access == writeDB {
-		unlock, err := lockDB()
-		if err != nil {
-			return err
+// command is a subcommand's work on the database, nil for noDB ones.
+type command func(d *db, args []string, out io.Writer) error
+
+// over makes a command's Run out of one that works on the database.
+func over(a access, run command) func([]string, io.Writer) error {
+	return func(args []string, out io.Writer) error {
+		if _, err := exec.LookPath("recsel"); err != nil {
+			return errors.New("GNU recutils not found on PATH")
 		}
-		defer unlock()
-	}
-	if c.access != noDB {
-		var err error
-		if d, err = openDB(); err != nil {
-			return err
+		if len(args) > 0 && slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+			return run(helpDB(), args, out)
 		}
+		if a == writeDB {
+			unlock, err := lockDB()
+			if err != nil {
+				return err
+			}
+			defer unlock()
+		}
+		var d *db
+		if a != noDB {
+			var err error
+			if d, err = openDB(); err != nil {
+				return err
+			}
+		}
+		return run(d, args, out)
 	}
-	err := c.run(d, args[1:], out)
-	if errors.Is(err, errUsage) {
-		return fmt.Errorf("usage: %s\nptah %s -h for details", c.usage(), c.name)
-	}
-	return err
-}
-
-func usage() string {
-	var b strings.Builder
-	b.WriteString("usage: ptah <command> [flags] [args]\n\n")
-	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	for _, c := range commands {
-		fmt.Fprintf(w, "  %s %s\t%s\n", c.name, c.args, c.summary)
-	}
-	w.Flush()
-	b.WriteString("\nptah <command> -h for a command's flags.")
-	return b.String()
-}
-
-func (c command) usage() string {
-	return strings.TrimSpace("ptah " + c.name + " " + c.args)
-}
-
-func isHelp(arg string) bool {
-	return arg == "-h" || arg == "-help" || arg == "--help"
 }
 
 // helpDB gives -h the project's schema, so flag descriptions can list this
@@ -157,8 +121,7 @@ func helpDB() *db {
 func newFlags(name string) *flag.FlagSet {
 	fl := flag.NewFlagSet(name, flag.ExitOnError)
 	fl.Usage = func() {
-		c := commands[slices.IndexFunc(commands, func(c command) bool { return c.name == name })]
-		fmt.Fprintf(fl.Output(), "usage: %s\n%s\n", c.usage(), c.summary)
+		fmt.Fprintln(fl.Output(), app.Help(name))
 		hasFlags := false
 		fl.VisitAll(func(*flag.Flag) { hasFlags = true })
 		if hasFlags {
@@ -169,12 +132,18 @@ func newFlags(name string) *flag.FlagSet {
 	return fl
 }
 
-// positional parses a command that has no flags, so that -h still prints
-// its help rather than being taken for an ID.
-func positional(name string, args []string) []string {
-	fl := newFlags(name)
-	fl.Parse(args)
-	return fl.Args()
+// flagless wraps a command that has no flags, so that -h still prints its
+// help rather than being taken for an ID. Fewer than lo arguments, or more
+// than hi unless it's negative, is a usage error.
+func flagless(name string, lo, hi int, run command) command {
+	return func(d *db, args []string, out io.Writer) error {
+		fl := newFlags(name)
+		fl.Parse(args)
+		if fl.NArg() < lo || hi >= 0 && fl.NArg() > hi {
+			return cli.ErrUsage
+		}
+		return run(d, fl.Args(), out)
+	}
 }
 
 // choices appends what the schema accepts to a flag's description, so -h
@@ -186,22 +155,12 @@ func choices(desc, values string) string {
 	return desc + " (" + values + ")"
 }
 
-func cmdInit(_ *db, args []string, _ io.Writer) error {
-	if len(positional("init", args)) > 0 {
-		return errUsage
-	}
-	f, err := os.OpenFile(dbFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+func cmdInit(*db, []string, io.Writer) error {
+	err := files.Create(dbFile, template)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists", dbFile)
 	}
-	if err != nil {
-		return err
-	}
-	if _, err := f.WriteString(template); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return err
 }
 
 func cmdAdd(d *db, args []string, out io.Writer) error {
@@ -218,7 +177,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
 	title := strings.Join(parseInterspersed(fl, args), " ")
 	if title == "" {
-		return errUsage
+		return cli.ErrUsage
 	}
 	userFields, err := d.userFields(extra)
 	if err != nil {
@@ -241,9 +200,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 		}
 	}
 	for _, l := range labels {
-		if !slices.Contains(r.labels(), l) {
-			r = append(r, field{"Label", l})
-		}
+		r = union(r, field{"Label", l})
 	}
 	for _, f := range userFields {
 		if f.value != "" {
@@ -251,9 +208,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 		}
 	}
 	for _, b := range blockers {
-		if !slices.Contains(r.blockedBy(), b) {
-			r = append(r, field{"BlockedBy", b})
-		}
+		r = union(r, field{"BlockedBy", b})
 	}
 	if err := d.checkValues(nil, r); err != nil {
 		return err
@@ -275,25 +230,21 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	if err := errors.Join(oneOf("status", *status, d.statuses), f.check(d)); err != nil {
 		return err
 	}
 
-	tasks := slices.DeleteFunc(slices.Clone(d.tasks), func(t record) bool {
+	tasks := where(d.tasks, func(t record) bool {
 		if *status != "" {
-			return t.status() != *status || !f.match(t)
+			return t.status() == *status && f.match(t)
 		}
-		return !*all && d.isClosed(t.status()) || !f.match(t)
+		return (*all || !d.isClosed(t.status())) && f.match(t)
 	})
 	d.sortByStatusPriority(tasks)
 
-	if *raw {
-		printRecords(out, tasks)
-		return nil
-	}
-	return printTasks(out, tasks)
+	return printList(out, tasks, *raw)
 }
 
 // filter is the task selection ls and board share.
@@ -321,25 +272,14 @@ func filterFlags(fl *flag.FlagSet, d *db) *filter {
 // check rejects values that could only match nothing: a typo deserves an
 // error, not an empty list.
 func (f *filter) check(d *db) error {
-	if err := errors.Join(oneOf("type", f.typ, d.types), d.checkPriority(f.priority)); err != nil {
-		return err
-	}
+	var parentErr, createdErr, closedErr error
 	if f.parent != "" {
-		if _, err := d.task(f.parent); err != nil {
-			return err
-		}
+		_, parentErr = d.task(f.parent)
 	}
-	if err := d.checkFieldFilter(f.fields); err != nil {
-		return err
-	}
-	var err error
-	if f.createdRange, err = parseRange("-created", f.created); err != nil {
-		return err
-	}
-	if f.closedRange, err = parseRange("-closed", f.closed); err != nil {
-		return err
-	}
-	return nil
+	f.createdRange, createdErr = parseRange("-created", f.created)
+	f.closedRange, closedErr = parseRange("-closed", f.closed)
+	return errors.Join(oneOf("type", f.typ, d.types), d.checkPriority(f.priority), parentErr,
+		d.checkFieldFilter(f.fields), createdErr, closedErr)
 }
 
 func (f *filter) match(t record) bool {
@@ -388,30 +328,23 @@ func (ff fieldFilter) match(t record) bool {
 
 // parseRange turns a "", "date", or "start..end" flag into an inclusive range.
 // The end is stored as the next day, so a whole day matches without a time.
-func parseRange(flag, v string) (dateRange, error) {
-	if v == "" {
-		return dateRange{}, nil
-	}
+func parseRange(flag, v string) (r dateRange, err error) {
 	start, end, found := strings.Cut(v, "..")
 	if !found {
 		end = start
 	}
-	var r dateRange
-	if start != "" {
-		at, err := time.ParseInLocation(time.DateOnly, start, time.Local)
-		if err != nil {
-			return r, fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
+	day := func(s string, plus int) time.Time {
+		if s == "" {
+			return time.Time{}
 		}
-		r.from = at
-	}
-	if end != "" {
-		at, err := time.ParseInLocation(time.DateOnly, end, time.Local)
-		if err != nil {
-			return r, fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
+		at, perr := time.ParseInLocation(time.DateOnly, s, time.Local)
+		if perr != nil {
+			err = fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
 		}
-		r.until = at.AddDate(0, 0, 1)
+		return at.AddDate(0, 0, plus)
 	}
-	return r, nil
+	r.from, r.until = day(start, 0), day(end, 1)
+	return r, err
 }
 
 // dateRange is a [from, until) window; zero bounds are open.
@@ -437,24 +370,19 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 	raw := fl.Bool("rec", false, "print the raw recutils record")
 	pos := parseInterspersed(fl, args)
 	if len(pos) != 1 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	id := pos[0]
+	archived := !d.has(id)
+	if archived {
+		var err error
+		if d, err = d.withArchive(); err != nil {
+			return err
+		}
+	}
 	t, err := d.task(id)
-	archived := false
 	if err != nil {
-		// A closed task may have been archived out of tasks.rec. Show it from
-		// the archive, read-only, marked as such, rather than as if it never was.
-		if view, verr := d.archivedView(); verr != nil {
-			return verr
-		} else if view != nil {
-			if t, err = view.task(id); err == nil {
-				d, archived = view, true
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("no task %q", id)
-		}
+		return err
 	}
 	if *raw {
 		printRecords(out, []record{t})
@@ -517,23 +445,18 @@ func cmdNext(d *db, args []string, out io.Writer) error {
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
-	ready := d.ready()
-	if *raw {
-		printRecords(out, ready)
-		return nil
-	}
-	return printTasks(out, ready)
+	return printList(out, d.ready(), *raw)
 }
 
 // ready lists tasks that can be worked on now. A task with open children
 // is a container, not work, so it waits for its children.
 func (d *db) ready() []record {
-	ready := slices.DeleteFunc(slices.Clone(d.tasks), func(t record) bool {
-		return d.isClosed(t.status()) ||
-			len(d.openBlockers(t)) > 0 ||
-			slices.ContainsFunc(d.from("Parent", t.id()), d.isOpen)
+	ready := where(d.tasks, func(t record) bool {
+		return !d.isClosed(t.status()) &&
+			len(d.openBlockers(t)) == 0 &&
+			!slices.ContainsFunc(d.from("Parent", t.id()), d.isOpen)
 	})
 	// Furthest along first: work already started outranks work not begun,
 	// whatever its priority. Stable, so creation order breaks ties.
@@ -544,7 +467,8 @@ func (d *db) ready() []record {
 }
 
 func cmdLink(d *db, args []string, _ io.Writer) error {
-	from, rel, to, err := parseLink(d, "link", args)
+	from, to := args[0], args[2]
+	source, rel, err := parseLink(d, args)
 	if err != nil {
 		return err
 	}
@@ -555,7 +479,6 @@ func cmdLink(d *db, args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	source, _ := d.task(from)
 	if slices.Contains(source.all(rel), to) ||
 		rel == "Related" && slices.Contains(target.all(rel), from) {
 		return nil
@@ -568,18 +491,12 @@ func cmdLink(d *db, args []string, _ io.Writer) error {
 }
 
 func cmdMv(d *db, args []string, _ io.Writer) error {
-	if args = positional("mv", args); len(args) != 2 {
-		return errUsage
-	}
 	return d.move(args[0], args[1], "")
 }
 
 // cmdStart and cmdClose are mv to the status a workflow step means, so an
 // agent needn't learn this schema's status names to follow it.
 func cmdStart(d *db, args []string, _ io.Writer) error {
-	if args = positional("start", args); len(args) != 1 {
-		return errUsage
-	}
 	if d.closed < 2 {
 		return fmt.Errorf("this schema has no status between %s and the closed ones, so there's nothing to start; ptah close <id> when it's done", d.statuses[0])
 	}
@@ -587,9 +504,6 @@ func cmdStart(d *db, args []string, _ io.Writer) error {
 }
 
 func cmdClose(d *db, args []string, _ io.Writer) error {
-	if args = positional("close", args); len(args) == 0 {
-		return errUsage
-	}
 	return d.move(args[0], d.statuses[d.closed], strings.Join(args[1:], " "))
 }
 
@@ -628,7 +542,7 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable); an empty value clears it")
 	pos := parseInterspersed(fl, args)
 	if len(pos) == 0 || len(pos) == 1 && fl.NFlag() == 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	id, title := pos[0], strings.Join(pos[1:], " ")
 	t, err := d.task(id)
@@ -636,7 +550,7 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 		return err
 	}
 
-	next := t
+	next := slices.Clone(t)
 	if title != "" {
 		next = next.with("Title", title)
 	}
@@ -667,9 +581,7 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 		next = next.without("Label", l)
 	}
 	for _, l := range add {
-		if !slices.Contains(next.labels(), l) {
-			next = next.plus("Label", l)
-		}
+		next = union(next, field{"Label", l})
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -681,9 +593,6 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 // and two branches' notes merge as a set instead of conflicting the way
 // Description does.
 func cmdNote(d *db, args []string, _ io.Writer) error {
-	if args = positional("note", args); len(args) < 2 {
-		return errUsage
-	}
 	id, text := args[0], strings.Join(args[1:], " ")
 	t, err := d.task(id)
 	if err != nil {
@@ -699,7 +608,7 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	recursive := fl.Bool("r", false, "also delete children, recursively, after confirmation")
 	fl.Parse(args)
 	if fl.NArg() != 1 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	id := fl.Arg(0)
 	if _, err := d.task(id); err != nil {
@@ -745,11 +654,11 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 // cmdUnlink doesn't require the target to exist, so it can repair a
 // reference left dangling by a merge.
 func cmdUnlink(d *db, args []string, _ io.Writer) error {
-	from, rel, to, err := parseLink(d, "unlink", args)
+	from, to := args[0], args[2]
+	owner, rel, err := parseLink(d, args)
 	if err != nil {
 		return err
 	}
-	owner, _ := d.task(from)
 	other := to
 	if target, err := d.task(to); !slices.Contains(owner.all(rel), to) && rel == "Related" && err == nil {
 		owner, other = target, from
@@ -760,21 +669,24 @@ func cmdUnlink(d *db, args []string, _ io.Writer) error {
 	return d.change(owner.id(), owner.without(rel, other))
 }
 
-// parseLink accepts relation names in any case, with or without hyphens:
-// parent, blocked-by, BlockedBy.
-func parseLink(d *db, cmd string, args []string) (from, rel, to string, err error) {
-	if args = positional(cmd, args); len(args) != 3 {
-		return "", "", "", errUsage
-	}
+// parseLink returns the task a link starts from and its relation, whose name
+// can be in any case, with or without hyphens: parent, blocked-by, BlockedBy.
+func parseLink(d *db, args []string) (source record, rel string, err error) {
 	name := strings.ReplaceAll(args[1], "-", "")
 	i := slices.IndexFunc(relationFields, func(f string) bool { return strings.EqualFold(f, name) })
 	if i < 0 {
-		return "", "", "", fmt.Errorf("unknown relation %q (parent, blocked-by, related)", args[1])
+		return nil, "", fmt.Errorf("unknown relation %q (parent, blocked-by, related)", args[1])
 	}
-	if _, err := d.task(args[0]); err != nil {
-		return "", "", "", err
+	source, err = d.task(args[0])
+	return source, relationFields[i], err
+}
+
+func printList(out io.Writer, tasks []record, raw bool) error {
+	if raw {
+		printRecords(out, tasks)
+		return nil
 	}
-	return args[0], relationFields[i], args[2], nil
+	return printTasks(out, tasks)
 }
 
 // printRecords writes tasks in recutils format, for scripts: unlike the
@@ -810,6 +722,21 @@ func oneOf(what, v string, allowed []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown %s %q (one of: %s)", what, v, strings.Join(allowed, " "))
+}
+
+// where returns a copy of s with only the values keep accepts.
+func where[S ~[]E, E any](s S, keep func(E) bool) S {
+	return slices.DeleteFunc(slices.Clone(s), func(v E) bool { return !keep(v) })
+}
+
+// union appends to s the values it doesn't already hold.
+func union[S ~[]E, E comparable](s S, vs ...E) S {
+	for _, v := range vs {
+		if !slices.Contains(s, v) {
+			s = append(s, v)
+		}
+	}
+	return s
 }
 
 func printLines(out io.Writer, lines []string) {

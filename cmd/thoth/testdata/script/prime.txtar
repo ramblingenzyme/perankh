@@ -1,0 +1,8 @@
+mkdir .git changes
+thoth add fixed patch A bug
+thoth prime
+stdout 'thoth add <category> <bump> text'
+stdout 'Only the user releases'
+stdout 'deprecated  features that still work but will be removed'
+stdout '# Unreleased changes\nNext release: a patch bump, but CHANGELOG.md has no release'
+stdout 'Fixed\n  patch  changes/fixed/a-bug.md  A bug'

@@ -1,0 +1,91 @@
+# Identical copies collapse; distinct unreferenced copies get a fresh ID and
+# keep their content.
+ptah init
+ptah add a
+ptah add b
+cp tasks.rec base
+exec sh -c 'cat duplicates >> tasks.rec'
+! ptah ls
+! ptah fix
+stdout '  remove identical copy of yyyy'
+ptah fix -write
+stdout 'remove identical copy of yyyy'
+stdout 'rename duplicate zzzz → '
+ptah ls -a
+stdout -count=5 '^\w{4} '
+stdout -count=1 same
+stdout first
+stdout second
+
+# A referenced duplicate is ambiguous: reported, file untouched.
+cp base tasks.rec
+exec sh -c 'cat referenced >> tasks.rec'
+cp tasks.rec before
+! ptah fix -write
+stderr 'duplicate ID zzzz is referenced by wwww'
+cmp tasks.rec before
+
+# Every new ID is checked against the archive. A random draw can't be
+# steered onto an archived ID, so a conflicted archive stands in: each path
+# that draws must refuse it rather than skip the check.
+cp conflicted tasks-archive.rec
+cp base tasks.rec
+! ptah add x
+stderr 'conflict markers at tasks-archive.rec'
+exec sh -c 'cat duplicates >> tasks.rec'
+! ptah fix -write
+stderr 'conflict markers at tasks-archive.rec'
+
+# Closed on an open task, as a merge can leave it.
+rm tasks-archive.rec
+cp base tasks.rec
+let x ptah add reopened by a merge
+exec recset -t Task -e Id="$x" -f Closed -a 'Mon, 01 Jan 2024 09:00:00 +0000' tasks.rec
+! ptah fix
+stdout $x': ToDo, but has a Closed date'
+stdout '  clear Closed on '$x
+ptah fix -write
+ptah fix
+ptah show $x
+! stdout Closed:
+
+-- conflicted --
+<<<<<<< HEAD
+-- duplicates --
+
+Id: yyyy
+Title: same
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+
+Id: yyyy
+Title: same
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+
+Id: zzzz
+Title: first
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+
+Id: zzzz
+Title: second
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+-- referenced --
+
+Id: zzzz
+Title: first
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+
+Id: zzzz
+Title: second
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000
+
+Id: wwww
+Title: waiter
+Status: ToDo
+BlockedBy: zzzz
+Created: Sat, 05 Dec 2026 00:00:00 +0000

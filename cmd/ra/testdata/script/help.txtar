@@ -1,0 +1,7 @@
+mkdir docs/adr
+! ra new -h
+stderr 'usage: ra new title'
+exec ls docs/adr
+! stdout .
+ra new Drop the -h flag
+stdout '0001-drop-the-h-flag.md'

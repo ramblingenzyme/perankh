@@ -1,0 +1,51 @@
+ptah init
+let epic ptah add -t Epic launch
+let story ptah add -t Story -p $epic signup
+let sub ptah add -t Subtask -p $story form
+let blocked ptah add -t Story -p $epic 'billing "v2"'
+let bug ptah add -t Bug api down
+let done ptah add -t Story -p $epic shipped
+ptah mv $done Done
+ptah link $blocked blocked-by $bug
+let lone ptah add lone
+
+# Goals at the top, what they need below, startable work deepest.
+ptah tree
+cmpenv stdout want
+ptah tree -a $epic
+stdout '└─ shipped  '$done' · Done'
+
+ptah graph
+cp stdout graph.dot
+# form is drawn inside its epic's box.
+stdout '(?s)subgraph "cluster_'$epic'".*"'$sub'" \[label=.*\n  \}\n  "'$bug'"'
+stdout '"'$bug'" -> "'$blocked'";'
+stdout 'billing &quot;v2&quot;'
+! stdout $done
+[exec:dot] exec dot -Tsvg graph.dot
+
+# A prerequisite shared by two branches prints in full once.
+rm tasks.rec
+ptah init
+let base ptah add base
+let a ptah add -b $base a
+let b ptah add -b $base b
+let goal ptah add -b $a -b $b goal
+ptah tree
+cmpenv stdout shared
+
+-- want --
+launch  $epic · ToDo · Epic
+├─ signup  $story · ToDo · Story
+│  └─ form  $sub · ToDo · Subtask  ← ready
+└─ billing "v2"  $blocked · ToDo · Story
+   └─ needs  api down  $bug · ToDo · Bug  ← ready
+
+Standalone:
+  lone  $lone · ToDo
+-- shared --
+goal  $goal · ToDo
+├─ needs  a  $a · ToDo
+│  └─ needs  base  $base · ToDo  ← ready
+└─ needs  b  $b · ToDo
+   └─ needs  $base (above)

@@ -1,0 +1,12 @@
+thoth onboard
+stdout '1\. Create changes/categories'
+stdout '"command": "thoth prime"'
+mkdir .git changes
+thoth onboard
+stdout '1\. Create changes/categories'
+cp categories changes/categories
+thoth onboard
+stdout '1\. Skip: the categories are listed in changes/categories'
+
+-- categories --
+fixed

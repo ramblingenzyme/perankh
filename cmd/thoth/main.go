@@ -18,14 +18,14 @@ import (
 var tool = cli.Tool{
 	Name: "thoth",
 	Commands: []cli.Command{
-		{Name: "add", Args: "<category> <bump> text", Summary: "write an unreleased change, print its path", Run: cmdAdd},
-		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: cmdLs},
+		{Name: "add", Args: "<category> <bump> text", Summary: "write an unreleased change, print its path", Run: overProject(3, -1, cmdAdd)},
+		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: overProject(0, 0, cmdLs)},
 		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing",
 			Run: cmdRelease},
 		{Name: "notes", Args: "<version>", Summary: "print a released section's body, for gh release create --notes-file",
-			Run: cmdNotes},
-		{Name: "check", Args: "", Summary: "report malformed changes and misordered releases", Run: cmdCheck},
-		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: cmdPrime},
+			Run: overProject(1, 1, cmdNotes)},
+		{Name: "check", Args: "", Summary: "report malformed changes and misordered releases", Run: overProject(0, 0, cmdCheck)},
+		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: overProject(0, 0, cmdPrime)},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up thoth in a repository", Run: cmdOnboard},
 	},
 	Footer: "<category> is one listed in changes/categories, by default: " + strings.Join(coreCategories, ", ") +
@@ -36,14 +36,11 @@ func main() {
 	os.Exit(tool.Main())
 }
 
-func cmdAdd(args []string, out io.Writer) error {
-	if len(args) < 3 {
-		return cli.ErrUsage
-	}
-	p, err := openProject()
-	if err != nil {
-		return err
-	}
+func overProject(lo, hi int, run func(p *project, args []string, out io.Writer) error) func([]string, io.Writer) error {
+	return cli.With(openProject, lo, hi, run)
+}
+
+func cmdAdd(p *project, args []string, out io.Writer) error {
 	if !slices.Contains(p.categories, args[0]) {
 		return fmt.Errorf("%q isn't a category; use one of: %s, or list a new one in %s", args[0], strings.Join(p.categories, ", "), files.Display(p.categoriesPath()))
 	}
@@ -61,18 +58,7 @@ func cmdAdd(args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdLs(args []string, out io.Writer) error {
-	if len(args) > 0 {
-		return cli.ErrUsage
-	}
-	p, err := openProject()
-	if err != nil {
-		return err
-	}
-	return p.list(out)
-}
-
-func (p *project) list(out io.Writer) error {
+func cmdLs(p *project, _ []string, out io.Writer) error {
 	if len(p.changes) == 0 {
 		fmt.Fprintln(out, "no unreleased changes")
 		return nil
@@ -94,15 +80,8 @@ func (p *project) list(out io.Writer) error {
 }
 
 func cmdRelease(args []string, out io.Writer) error {
-	preview := false
-	var rest []string
-	for _, a := range args {
-		if a == "-n" {
-			preview = true
-			continue
-		}
-		rest = append(rest, a)
-	}
+	preview := slices.Contains(args, "-n")
+	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "-n" })
 	if len(rest) > 1 {
 		return cli.ErrUsage
 	}
@@ -118,7 +97,7 @@ func cmdRelease(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelog()))
-	tag := "v" + strings.TrimPrefix(version, "v")
+	tag := vStyle("v", version)
 	fmt.Fprintf(out, "now tag it, so thoth check guards the section against edits:\n"+
 		"  git tag %s && git push --tags\n"+
 		"  gh release create %s --notes-file <(thoth notes %s)\n"+
@@ -126,35 +105,14 @@ func cmdRelease(args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdNotes(args []string, out io.Writer) error {
-	if len(args) != 1 {
-		return cli.ErrUsage
-	}
-	p, err := openProject()
-	if err != nil {
-		return err
-	}
+func cmdNotes(p *project, args []string, out io.Writer) error {
 	return p.notes(args[0], out)
 }
 
-func cmdCheck(args []string, out io.Writer) error {
-	if len(args) > 0 {
-		return cli.ErrUsage
-	}
-	p, err := openProject()
-	if err != nil {
-		return err
-	}
+func cmdCheck(p *project, _ []string, out io.Writer) error {
 	problems, err := p.check()
 	if err != nil {
 		return err
 	}
-	for _, problem := range problems {
-		fmt.Fprintln(out, problem)
-	}
-	if len(problems) > 0 {
-		return errors.New(cli.Count(len(problems), "problem"))
-	}
-	fmt.Fprintf(out, "%s, no problems\n", cli.Count(len(p.changes), "unreleased change"))
-	return nil
+	return cli.Report(out, problems, cli.Count(len(p.changes), "unreleased change"))
 }

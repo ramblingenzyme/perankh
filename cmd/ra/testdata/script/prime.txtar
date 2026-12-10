@@ -1,0 +1,48 @@
+# The commands an agent needs, and the rules it would otherwise break.
+ra prime
+stdout 'ra new'
+stdout 'ra supersede'
+stdout 'ra amend'
+stdout 'ra check'
+stdout 'renumber'
+stdout 'Only the user accepts'
+stdout 'raise it with the user'
+stdout 'replace each {…} line'
+# The directory once, then a number per ADR rather than its path; only the
+# decisions in force.
+stdout '# Decisions in force or proposed, in docs/adr\n0002  Use SQLite        proposed\n0003  Cache in process  proposed\n0005  Cache size        amended by ADR-0006\n0006  Cache TTL         accepted\n\z'
+cd empty
+ra prime
+stdout '# Decisions in force or proposed, in docs/adr\n\(none\)\n\z'
+
+-- empty/docs/adr/README.md --
+-- docs/adr/0001-use-postgres.md --
+---
+status: superseded by [ADR-0002](0002-use-sqlite.md)
+---
+# Use Postgres
+-- docs/adr/0002-use-sqlite.md --
+---
+status: proposed
+---
+# Use SQLite
+-- docs/adr/0003-cache-in-process.md --
+---
+status: proposed
+---
+# Cache in process
+-- docs/adr/0004-tried-redis.md --
+---
+status: rejected
+---
+# Tried Redis
+-- docs/adr/0005-cache-size.md --
+---
+status: amended by [ADR-0006](0006-cache-ttl.md)
+---
+# Cache size
+-- docs/adr/0006-cache-ttl.md --
+---
+status: accepted
+---
+# Cache TTL

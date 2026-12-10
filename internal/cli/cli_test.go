@@ -61,6 +61,27 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestRunWithFlags(t *testing.T) {
+	flagged := tool("")
+	flagged.Flags = true
+	for _, c := range []struct{ args, want string }{
+		{"", "usage: tool <command> [flags] [args]\n\n  echo text"},
+		{"echo", "usage: tool echo text\ntool echo -h for details"},
+		{"fail -h", "failed"},
+	} {
+		if err := flagged.Run(strings.Fields(c.args), io.Discard); err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("Run(%q) = %v, want an error starting %q", c.args, err, c.want)
+		}
+	}
+}
+
+func TestRender(t *testing.T) {
+	var out strings.Builder
+	if err := Render(&out, "in {{.}}\n", "docs"); err != nil || out.String() != "in docs\n" {
+		t.Errorf("Render = %v, wrote %q", err, out.String())
+	}
+}
+
 func TestMainExitCode(t *testing.T) {
 	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
@@ -83,5 +104,40 @@ func TestCount(t *testing.T) {
 		if got := Count(n, "problem"); got != want {
 			t.Errorf("Count(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+func TestWith(t *testing.T) {
+	failing := errors.New("can't open")
+	open := func() (string, error) { return "opened", nil }
+	for _, c := range []struct {
+		open   func() (string, error)
+		lo, hi int
+		want   error
+	}{
+		{open, 2, 2, nil},
+		{open, 0, -1, nil},
+		{open, 3, -1, ErrUsage},
+		{open, 0, 1, ErrUsage},
+		{func() (string, error) { return "", failing }, 0, -1, failing},
+	} {
+		err := With(c.open, c.lo, c.hi, func(v string, args []string, out io.Writer) error {
+			_, err := fmt.Fprintln(out, v, args)
+			return err
+		})([]string{"a", "b"}, io.Discard)
+		if !errors.Is(err, c.want) {
+			t.Errorf("With %d to %d arguments, given 2: %v, want %v", c.lo, c.hi, err, c.want)
+		}
+	}
+}
+
+func TestReport(t *testing.T) {
+	var out strings.Builder
+	if err := Report(&out, nil, "3 ADRs"); err != nil || out.String() != "3 ADRs, no problems\n" {
+		t.Errorf("Report without problems = %v, printed %q", err, out.String())
+	}
+	out.Reset()
+	if err := Report(&out, []string{"bad", "worse"}, ""); err == nil || err.Error() != "2 problems" || out.String() != "bad\nworse\n" {
+		t.Errorf("Report of two problems = %v, printed %q", err, out.String())
 	}
 }

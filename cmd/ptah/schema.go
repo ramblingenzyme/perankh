@@ -12,17 +12,14 @@ import (
 )
 
 type schema struct {
-	statuses []string            // workflow order, as declared in the Status enum
-	closed   int                 // index of the first closed status
-	types    []string            // nil when Type isn't an enum
-	priority []string            // most urgent first; nil when Priority isn't an enum
-	prange   *priorityRange      // when Priority is a range instead
-	levels   map[string]int      // type → %ptah_level line, 0 at the top
-	fields   []string            // every field the descriptor names, in order
-	enums    map[string][]string // every enum field's values
-	defs     map[string]string   // field → its %type definition
-	required []string            // %mandatory fields
-	once     []string            // fields %unique allows at most once
+	desc     record         // the descriptor the rest is read from
+	statuses []string       // workflow order, as declared in the Status enum
+	closed   int            // index of the first closed status
+	types    []string       // nil when Type isn't an enum
+	priority []string       // most urgent first; nil when Priority isn't an enum
+	prange   *priorityRange // when Priority is a range instead
+	levels   map[string]int // type → %ptah_level line, 0 at the top
+	fields   []string       // every field the descriptor names, in order
 }
 
 // readTasks returns the Task descriptor and records in one recsel call.
@@ -39,7 +36,7 @@ func readTasks(path string) (desc record, tasks []record, err error) {
 }
 
 func readSchema(desc record) (schema, error) {
-	var s schema
+	s := schema{desc: desc}
 	var err error
 	if s.statuses, err = enumValues(desc, "Status"); err != nil {
 		return schema{}, err
@@ -67,17 +64,6 @@ func readSchema(desc record) (schema, error) {
 	}
 
 	s.fields = declaredFields(desc)
-	s.required = strings.Fields(strings.Join(desc.all("%mandatory"), " "))
-	s.once = strings.Fields(strings.Join(desc.all("%unique"), " "))
-	s.enums = map[string][]string{}
-	s.defs = map[string]string{}
-	for _, name := range s.fields {
-		s.defs[name] = typeOf(desc, name)
-		if values, ok := enumDef(s.defs[name]); ok {
-			s.enums[name] = values
-		}
-	}
-
 	s.levels = map[string]int{}
 	for i, line := range desc.all("%ptah_level") {
 		for typ := range strings.FieldsSeq(line) {
@@ -111,8 +97,7 @@ func readPriority(desc record) ([]string, *priorityRange, error) {
 		if urgent != "" {
 			return nil, nil, errors.New("%ptah_urgent: only for a range Priority; an enum's declared order is its urgency, most urgent first")
 		}
-		values, _ := enumDef(kind + " " + rest)
-		return values, nil, nil
+		return enumDef(kind + " " + rest), nil, nil
 	case "range":
 		r := &priorityRange{}
 		bounds := strings.Fields(rest)
@@ -146,8 +131,8 @@ func enumValues(desc record, name string) ([]string, error) {
 	if def == "" {
 		return nil, nil
 	}
-	values, ok := enumDef(def)
-	if !ok {
+	values := enumDef(def)
+	if values == nil {
 		return nil, fmt.Errorf("%s must be an enum", name)
 	}
 	return values, nil
@@ -164,12 +149,13 @@ func typeOf(desc record, name string) string {
 	return ""
 }
 
-func enumDef(def string) (values []string, ok bool) {
+// enumDef returns the values an enum's definition lists, nil if def isn't one.
+func enumDef(def string) []string {
 	kind, list, _ := strings.Cut(def, " ")
 	if kind != "enum" {
-		return nil, false
+		return nil
 	}
-	return strings.Fields(enumComment.ReplaceAllString(list, " ")), true
+	return strings.Fields(enumComment.ReplaceAllString(list, " "))
 }
 
 // declaredFields lists the fields named in the descriptor's field lists, so
@@ -187,9 +173,7 @@ func declaredFields(desc record) []string {
 			continue
 		}
 		for _, n := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
-			if !slices.Contains(names, n) {
-				names = append(names, n)
-			}
+			names = union(names, n)
 		}
 	}
 	return names
@@ -197,6 +181,11 @@ func declaredFields(desc record) []string {
 
 // enumComment matches recutils' parenthesised comments between enum values.
 var enumComment = regexp.MustCompile(`\([^)]*\)`)
+
+// enum returns the values name accepts, nil if it isn't an enum.
+func (s schema) enum(name string) []string {
+	return enumDef(typeOf(s.desc, name))
+}
 
 func (s schema) rank(status string) int { return slices.Index(s.statuses, status) }
 
@@ -262,7 +251,7 @@ func (s schema) checkValues(prev, next record) error {
 		if f.name == "Priority" {
 			errs = append(errs, s.checkPriority(f.value))
 		} else {
-			errs = append(errs, oneOf(strings.ToLower(f.name), f.value, s.enums[f.name]))
+			errs = append(errs, oneOf(strings.ToLower(f.name), f.value, s.enum(f.name)))
 		}
 	}
 	return errors.Join(errs...)
@@ -272,12 +261,12 @@ func (s schema) checkValues(prev, next record) error {
 // kept while it moves between closed statuses, dropped when it reopens. A
 // Closed date already in next wins, so edit can backdate. Tasks closed
 // before ptah tracked this stay undated rather than get a wrong date.
-func (s schema) stampClosed(prev, next record, now time.Time) record {
+func (s schema) stampClosed(prev, next record) record {
 	switch {
 	case !s.isClosed(next.status()):
 		return next.with("Closed", "")
 	case !s.isClosed(prev.status()) && next.closed() == "":
-		return next.plus("Closed", now.Format(dateFormat))
+		return next.plus("Closed", time.Now().Format(dateFormat))
 	}
 	return next
 }
@@ -308,7 +297,7 @@ func (s schema) userFields(args []string) ([]field, error) {
 
 // userFieldNames are the declared fields ptah only round-trips.
 func (s schema) userFieldNames() []string {
-	return slices.DeleteFunc(slices.Clone(s.fields), func(n string) bool { return ownFields[n] != "" })
+	return where(s.fields, func(n string) bool { return ownFields[n] == "" })
 }
 
 // ownFilter names the ls/board flag that selects an own field, so -f on one
@@ -339,7 +328,7 @@ func (s schema) checkFieldFilter(ff fieldFilter) error {
 			errs = append(errs, fmt.Errorf("-f %s: not a field you can filter (filterable: %s); declare it in tasks.rec first, e.g. %%type: %s line",
 				f.name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), f.name))
 		default:
-			errs = append(errs, oneOf(f.name, f.value, s.enums[f.name]))
+			errs = append(errs, oneOf(f.name, f.value, s.enum(f.name)))
 		}
 	}
 	return errors.Join(errs...)
@@ -354,7 +343,7 @@ func (s schema) explainWrite(err error, fields []field) error {
 	}
 	var types []string
 	for _, f := range fields {
-		types = append(types, fmt.Sprintf("%s is %s", f.name, cmp.Or(s.defs[f.name], "untyped")))
+		types = append(types, fmt.Sprintf("%s is %s", f.name, cmp.Or(typeOf(s.desc, f.name), "untyped")))
 	}
 	return fmt.Errorf("%w\n(%s)", err, strings.Join(types, "; "))
 }

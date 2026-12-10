@@ -1,0 +1,8 @@
+ptah init
+exec sed -i 's/enum ToDo InProgress/enum ToDo (not started) InProgress (being\n+ worked on)/' tasks.rec
+grep 'ToDo \(not started\)' tasks.rec
+let x ptah add x
+ptah mv $x InProgress
+! ptah mv $x started)
+ptah board -w 78
+! stdout '\(not'

@@ -1,0 +1,38 @@
+# Every ADR with its title and status, including the ones prime leaves out;
+# a status link shows as its label.
+ra ls
+cmp stdout want
+ra prime
+! stdout 'Use MySQL'
+! ra ls -x
+stderr 'usage: ra ls'
+cd empty
+ra ls
+! stdout .
+
+-- want --
+0001  Use Postgres  accepted
+0002  Use SQLite    proposed
+0003  Use Mongo     rejected
+0004  Use MySQL     superseded by ADR-0002
+-- empty/docs/adr/README.md --
+-- docs/adr/0001-use-postgres.md --
+---
+status: accepted
+---
+# Use Postgres
+-- docs/adr/0002-use-sqlite.md --
+---
+status: proposed
+---
+# Use SQLite
+-- docs/adr/0003-use-mongo.md --
+---
+status: rejected
+---
+# Use Mongo
+-- docs/adr/0004-use-mysql.md --
+---
+status: superseded by [ADR-0002](0002-use-sqlite.md)
+---
+# Use MySQL

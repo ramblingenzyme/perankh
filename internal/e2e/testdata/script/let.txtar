@@ -1,0 +1,8 @@
+let x echo k7m2
+stdout '^k7m2$'
+exec echo a${NL}b $x
+stdout '\Aa\nb k7m2\n\z'
+exec git init -q
+exec git commit -q --allow-empty -m first
+exec git log --format=%an
+stdout '^t$'

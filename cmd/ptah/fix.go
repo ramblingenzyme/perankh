@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"perankh/internal/cli"
 )
 
 // cmdFix reports every problem in tasks.rec. With -write it repairs what has
@@ -19,7 +21,7 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 	write := fl.Bool("write", false, "repair what can be repaired")
 	fl.Parse(args)
 	if fl.NArg() > 0 {
-		return errUsage
+		return cli.ErrUsage
 	}
 	path, err := findDB()
 	if err != nil {
@@ -50,16 +52,23 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 
 	// Repairs are steps: applied with -write, listed without it.
 	var preview []step
+	repair := func(d *db, steps []step) error {
+		if !*write {
+			preview = append(preview, steps...)
+			return nil
+		}
+		if len(steps) == 0 {
+			return nil
+		}
+		return d.apply(steps, out)
+	}
+
 	dupDB, dupSteps, err := dedupe(path)
 	if err != nil {
 		return err
 	}
-	if *write && len(dupSteps) > 0 {
-		if err := dupDB.apply(dupSteps, out); err != nil {
-			return err
-		}
-	} else {
-		preview = dupSteps
+	if err := repair(dupDB, dupSteps); err != nil {
+		return err
 	}
 
 	d, err := loadDB(path)
@@ -67,16 +76,14 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 		printPreview(out, preview)
 		return err
 	}
-	linkSteps := append(d.unlinkSteps(func(id string) bool { return !d.has(id) }), d.unclosedSteps()...)
-	if *write && len(linkSteps) > 0 {
-		if err := d.apply(linkSteps, out); err != nil {
-			return err
-		}
+	dangling := d.unlinkSteps(func(id string) bool { return !d.has(id) })
+	if err := repair(d, append(dangling, d.unclosedSteps()...)); err != nil {
+		return err
+	}
+	if *write {
 		if d, err = loadDB(path); err != nil {
 			return err
 		}
-	} else {
-		preview = append(preview, linkSteps...)
 	}
 
 	vs := d.violations(d.tasks)

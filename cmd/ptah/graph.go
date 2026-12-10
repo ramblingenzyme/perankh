@@ -51,16 +51,12 @@ func (g graph) lineage(id string) []string {
 	return ids
 }
 
-// subtree returns id and all its descendants. The Contains check stops a
+// subtree returns id and all its descendants. Skipping the ones already found stops a
 // Parent cycle a merge may have left from looping forever.
 func (g graph) subtree(id string) []string {
 	ids := []string{id}
 	for i := 0; i < len(ids); i++ {
-		for _, child := range g.from("Parent", ids[i]) {
-			if !slices.Contains(ids, child) {
-				ids = append(ids, child)
-			}
-		}
+		ids = union(ids, g.from("Parent", ids[i])...)
 	}
 	return ids
 }

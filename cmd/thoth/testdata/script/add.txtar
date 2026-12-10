@@ -1,0 +1,43 @@
+! thoth add fixed patch x
+stderr 'not in a git repository'
+mkdir .git
+! thoth add fixed patch x
+stderr 'mkdir changes'
+mkdir changes src/pkg
+
+cd src/pkg
+thoth add fixed patch Login no longer loops when the session expires
+stdout '\A\.\./\.\./changes/fixed/login-no-longer-loops-when-the.md\n\z'
+cd ../..
+cmp changes/fixed/login-no-longer-loops-when-the.md want-change
+cmp changes/categories want-categories
+thoth add fixed patch Login no longer loops when the session ends
+stdout '\Achanges/fixed/login-no-longer-loops-when-the-2.md\n\z'
+
+! thoth add fix patch x
+stderr 'added, changed, deprecated, removed, fixed, security'
+! thoth add fixed small x
+stderr 'use major if'
+! thoth add fixed patch '  '
+stderr 'no text'
+
+# Another tool's changes/ below the root, like db/changes for migrations,
+# isn't thoth's.
+cd db
+thoth ls
+stdout 'login-no-longer-loops'
+
+-- db/changes/v2/notes.md --
+Migration notes
+-- want-change --
+---
+bump: patch
+---
+Login no longer loops when the session expires
+-- want-categories --
+added
+changed
+deprecated
+removed
+fixed
+security

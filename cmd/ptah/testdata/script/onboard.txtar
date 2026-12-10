@@ -1,0 +1,8 @@
+ptah onboard
+stdout 'ptah init'
+stdout '"command": "ptah prime"'
+stdout 'tasks-archive.rec'
+stdout 'Ask the user what they.re working towards'
+ptah init
+ptah onboard
+stdout 'Skip: the task database already exists'

@@ -21,9 +21,6 @@ const noTTYEnv = "PTAH_EDIT_NO_TTY"
 // terminal it refuses: an interactive editor there hangs its caller, which
 // is how an agent would meet it.
 func cmdEdit(d *db, args []string, _ io.Writer) error {
-	if args = positional("edit", args); len(args) != 1 {
-		return errUsage
-	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv(noTTYEnv) == "" {
 		return fmt.Errorf("edit needs a terminal; use ptah set or ptah note, or set %s=1 for a scripted editor", noTTYEnv)
 	}
@@ -165,11 +162,7 @@ the value above it. Fields not marked "once" can repeat, one value a line.
 `, id)))
 	b.WriteString("#\n")
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	names := d.fields
-	if !slices.Contains(names, "Note") {
-		names = append(slices.Clone(names), "Note")
-	}
-	for _, name := range names {
+	for _, name := range union(slices.Clone(d.fields), "Note") {
 		fmt.Fprintf(w, "#   %s\t%s\n", name, d.fieldHelp(name, id))
 	}
 	w.Flush()
@@ -180,14 +173,14 @@ func (d *db) fieldHelp(name, id string) string {
 	if name == "Id" {
 		return "must stay " + id
 	}
-	def := d.defs[name]
+	def := typeOf(d.desc, name)
 	kind, rest, _ := strings.Cut(def, " ")
 	var help string
 	switch {
 	case name == "Priority" && d.prange != nil:
 		help = d.priorityValues()
-	case d.enums[name] != nil:
-		help = strings.Join(d.enums[name], " ")
+	case kind == "enum":
+		help = strings.Join(d.enum(name), " ")
 		if name == "Priority" {
 			help += ", most urgent first"
 		}
@@ -207,10 +200,10 @@ func (d *db) fieldHelp(name, id string) string {
 		help = def
 	}
 	var marks []string
-	if slices.Contains(d.required, name) {
+	if slices.Contains(d.desc.words("%mandatory"), name) {
 		marks = append(marks, "required")
 	}
-	if slices.Contains(d.once, name) {
+	if slices.Contains(d.desc.words("%unique"), name) {
 		marks = append(marks, "once")
 	}
 	if len(marks) > 0 {

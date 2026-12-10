@@ -21,9 +21,9 @@ clean:
 test:
     go test -count=1 ./...
 
-# internal/ coverage, which is held to 100%.
+# Coverage; internal/ is held to 100%.
 cover:
-    GOCOVERDIR=/tmp/cov go test -count=1 ./cmd/... && go tool covdata percent -i /tmp/cov
+    go test -count=1 -cover ./...
 
 # Static checks; runs go vet and gofmt too.
 lint:

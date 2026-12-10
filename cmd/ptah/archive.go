@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"perankh/internal/files"
 )
 
 const archiveFile = "tasks-archive.rec"
@@ -32,11 +34,7 @@ func cmdArchive(d *db, args []string, out io.Writer) error {
 
 	// Archive first: if removing from tasks.rec then fails, a retry finds the
 	// copies already archived, rather than the tasks being lost.
-	desc, _, err := readTasks(d.path)
-	if err != nil {
-		return err
-	}
-	if err := appendArchive(filepath.Join(filepath.Dir(d.path), archiveFile), desc, d.lookup(ids)); err != nil {
+	if err := appendArchive(filepath.Join(filepath.Dir(d.path), archiveFile), d.desc, d.lookup(ids)); err != nil {
 		return err
 	}
 	if err := d.apply(d.removeSteps(ids), out); err != nil {
@@ -75,12 +73,7 @@ func (d *db) archiveSelection(before string, named []string) ([]string, error) {
 // checkArchivable refuses named tasks that are missing, open, or have
 // children left behind, which would leave a Parent link dangling.
 func (d *db) checkArchivable(named []string) ([]string, error) {
-	var ids []string
-	for _, id := range named {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
+	ids := union([]string(nil), named...)
 	var errs []error
 	for _, id := range ids {
 		t, err := d.task(id)
@@ -92,12 +85,7 @@ func (d *db) checkArchivable(named []string) ([]string, error) {
 			errs = append(errs, fmt.Errorf("%s is %s, not closed; close it first: ptah mv %s %s",
 				id, t.status(), id, strings.Join(d.statuses[d.closed:], "|")))
 		}
-		var staying []string
-		for _, c := range d.from("Parent", id) {
-			if !slices.Contains(ids, c) {
-				staying = append(staying, c)
-			}
-		}
+		staying := where(d.from("Parent", id), func(c string) bool { return !slices.Contains(ids, c) })
 		if len(staying) > 0 {
 			errs = append(errs, fmt.Errorf("%s has children you didn't name: %s; name them too: ptah archive %s",
 				id, strings.Join(staying, " "), strings.Join(slices.Concat(ids, staying), " ")))
@@ -111,8 +99,8 @@ func (d *db) checkArchivable(named []string) ([]string, error) {
 func (d *db) withoutStayingChildren(ids []string) []string {
 	for {
 		n := len(ids)
-		ids = slices.DeleteFunc(ids, func(id string) bool {
-			return slices.ContainsFunc(d.from("Parent", id), func(c string) bool { return !slices.Contains(ids, c) })
+		ids = where(ids, func(id string) bool {
+			return !slices.ContainsFunc(d.from("Parent", id), func(c string) bool { return !slices.Contains(ids, c) })
 		})
 		if len(ids) == n {
 			return ids
@@ -152,34 +140,28 @@ func appendArchive(path string, desc record, tasks []record) error {
 		text.WriteString("\n" + t.String())
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+archiveFile+".*")
-	if err != nil {
+	return files.Edit(path, text.String(), 0o644, func(tmp string) error {
+		_, err := tool("recfix", tmp)
 		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.WriteString(text.String())
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := tool("recfix", tmp.Name()); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	})
 }
 
-// archivedView returns a db over the live tasks plus everything in
+// withArchive returns a db over the live tasks plus everything in
 // tasks-archive.rec, so a command can resolve a task, and its relations, that
-// only lives in the archive. The archive is read with the same descriptor and
-// record format as tasks.rec, so the two concatenate. Returns nil when there
-// is no archive file.
-func (d *db) archivedView() (*db, error) {
-	path := filepath.Join(filepath.Dir(d.path), archiveFile)
+// only lives in the archive.
+func (d *db) withArchive() (*db, error) {
+	archived, err := readArchive(d.path)
+	if err != nil {
+		return nil, err
+	}
+	return newDB(d.path, slices.Concat(d.tasks, archived), d.schema), nil
+}
+
+// readArchive returns the tasks in the archive beside dbPath, none if it
+// doesn't exist. It refuses conflict markers, which would hide tasks from the
+// reader.
+func readArchive(dbPath string) ([]record, error) {
+	path := filepath.Join(filepath.Dir(dbPath), archiveFile)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -188,11 +170,8 @@ func (d *db) archivedView() (*db, error) {
 		return nil, err
 	}
 	if marks := conflictMarkers(string(data)); len(marks) > 0 {
-		return nil, fmt.Errorf("%s has unresolved conflict markers at line %s; resolve them by hand", archiveFile, strings.Join(marks, ","))
+		return nil, fmt.Errorf("unresolved conflict markers at %s:%s; resolve them by hand", archiveFile, strings.Join(marks, ","))
 	}
-	_, archived, err := readTasks(path)
-	if err != nil {
-		return nil, err
-	}
-	return newDB(d.path, slices.Concat(d.tasks, archived), d.schema), nil
+	_, tasks, err := readTasks(path)
+	return tasks, err
 }

@@ -18,20 +18,17 @@ func TestSplit(t *testing.T) {
 
 func TestGet(t *testing.T) {
 	front := "status: accepted\nbump: \"minor\"\nnote: 'quoted'\nodd: \"unbalanced'\nshort: \"\n"
-	cases := []struct {
-		key, want string
-		ok        bool
-	}{
-		{"status", "accepted", true},
-		{"bump", "minor", true},
-		{"note", "quoted", true},
-		{"odd", "\"unbalanced'", true},
-		{"short", "\"", true},
-		{"missing", "", false},
+	cases := []struct{ key, want string }{
+		{"status", "accepted"},
+		{"bump", "minor"},
+		{"note", "quoted"},
+		{"odd", "\"unbalanced'"},
+		{"short", "\""},
+		{"missing", ""},
 	}
 	for _, c := range cases {
-		if got, ok := Get(front, c.key); got != c.want || ok != c.ok {
-			t.Errorf("Get(%q) = %q, %v; want %q, %v", c.key, got, ok, c.want, c.ok)
+		if got := Get(front, c.key); got != c.want {
+			t.Errorf("Get(%q) = %q, want %q", c.key, got, c.want)
 		}
 	}
 }

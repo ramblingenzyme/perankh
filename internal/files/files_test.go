@@ -1,6 +1,8 @@
 package files
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,16 +53,101 @@ func TestWriteFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := Write(path, "much longer than one byte\n")
+	createErr := Create(filepath.Join(dir, "new"), "much longer than one byte\n")
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 		t.Fatal(err)
 	}
-	if err == nil {
-		t.Fatal("Write past the file size limit succeeded")
+	if err == nil || createErr == nil {
+		t.Fatalf("past the file size limit, Write = %v and Create = %v", err, createErr)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "old\n" {
 		t.Errorf("a failed Write left %q, want the old file whole", b)
 	}
 	assertOnly(t, dir, "f")
+}
+
+func TestEdit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	if err := Edit(path, "new", 0o600, func(tmp string) error { return os.WriteFile(tmp, []byte("edited"), 0o644) }); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "edited" {
+		t.Errorf("Edit left %q, want edit's version", b)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Errorf("Edit left mode %v, want 0600", fi.Mode().Perm())
+	}
+	for _, edit := range []func(string) error{func(string) error { return os.ErrInvalid }, os.Remove} {
+		if err := Edit(path, "bad", 0o600, edit); err == nil {
+			t.Error("Edit succeeded without a file to rename")
+		}
+	}
+	if b, _ := os.ReadFile(path); string(b) != "edited" {
+		t.Errorf("a refused Edit left %q", b)
+	}
+	assertOnly(t, dir, "f")
+}
+
+func TestCreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	if err := Create(path, "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(path, "second"); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("Create over a file = %v, want fs.ErrExist", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "first" {
+		t.Errorf("Create left %q", b)
+	}
+}
+
+func TestUp(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	at := func(want string, err error) func(string) (string, error) {
+		return func(d string) (string, error) {
+			if d == want {
+				return d, err
+			}
+			return "", nil
+		}
+	}
+	if got, err := Up(at(dir, nil)); got != dir || err != nil {
+		t.Errorf("Up = %q, %v, want %q", got, err, dir)
+	}
+	if _, err := Up(at(dir, os.ErrInvalid)); !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("Up = %v, want find's error", err)
+	}
+	if got, err := Up(at("nowhere", nil)); got != "" || err != nil {
+		t.Errorf("Up finding nothing = %q, %v", got, err)
+	}
+	if err := os.Remove(sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Up(at(dir, nil)); err == nil {
+		t.Error("Up without a working directory succeeded")
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for _, c := range []struct {
+		text, want string
+		words      int
+	}{
+		{"Cache: in-process!", "cache-in-process", 0},
+		{"  One two three", "one-two", 2},
+		{"Été", "été", 6},
+		{"?!", "", 0},
+	} {
+		if got := Slug(c.text, c.words); got != c.want {
+			t.Errorf("Slug(%q, %d) = %q, want %q", c.text, c.words, got, c.want)
+		}
+	}
 }
 
 // assertOnly checks dir holds exactly names: no temporary file was left.

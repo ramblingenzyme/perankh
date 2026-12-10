@@ -1,0 +1,15 @@
+# Tasks: tracked in ptah
+
+ptah holds this project's goals, their breakdown, blockers and priorities. The user directs the work; keep ptah matching it.
+
+{{with .start}}- Starting a task: ptah start <id> (to {{.}})
+{{end}}- Finished: ptah close <id> [note] (to {{.done}}){{with .dropped}}. Dropped: ptah mv <id> {{.}}, then ptah note <id> why{{end}}
+- A request bigger than one sitting: offer to split it into tasks; add them once the user agrees
+- Planning: write the plan into ptah, not just the chat: ptah add {{with .priority}}-P {{.}} {{end}}[-p parent] [-b blocker]... title, then ptah tree to show it
+- Set priority{{with .urgent}} ({{.}} is most urgent){{end}} and blockers when adding: unset priority sorts last, and a missing blocker makes ptah next offer work that can't start
+- A task turns out to wait on another: ptah link <id> blocked-by <id>
+- Leave what the next session needs (decisions, dead ends, why it's stuck): ptah note <id> text
+- Don't pick up tasks unasked; when the user asks what's next, use ptah next and ptah tree
+- Change fields with ptah set, never by editing tasks.rec, which skips ptah's checks
+- Don't rm or archive unless asked; close the task{{with .dropped}}, or mv it to {{.}}{{else}} instead{{end}}
+- More: ptah show <id>; ptah lists commands, ptah <command> -h gives flags; -rec on show, ls and next prints parseable records

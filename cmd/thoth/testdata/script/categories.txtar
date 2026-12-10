@@ -1,0 +1,34 @@
+mkdir .git changes
+# Only add and release declare the categories.
+thoth ls
+! exists changes/categories
+
+cp three changes/categories
+thoth add performance patch Faster search
+thoth add added minor Export
+thoth add fixed patch A bug
+! thoth add security patch x
+stderr 'use one of: fixed, added, performance, or list a new one in changes/categories'
+thoth release 1.0.0
+grep '(?s)### Fixed.*### Added.*### Performance' CHANGELOG.md
+
+cp twice changes/categories
+! thoth ls
+stderr 'changes/categories:2'
+
+# The heading capitalizes a category's first letter, not its first byte.
+cp accent changes/categories
+thoth add été patch Sunnier
+thoth ls
+stdout '^Été$'
+
+-- three --
+fixed
+
+added
+performance
+-- twice --
+fixed
+fixed
+-- accent --
+été

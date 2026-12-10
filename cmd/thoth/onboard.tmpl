@@ -1,0 +1,22 @@
+# Setting up thoth in this repository
+
+thoth keeps the project's changelog: each change a user would notice is a
+file in changes/, and a release collects them into CHANGELOG.md. A file
+per change means branches never conflict over the changelog.
+
+1. {{if .declared}}Skip: the categories are listed in {{.declared}}{{else}}Create changes/categories at the repository root: the project's
+   categories, one per line, in the order a release lists them. Propose
+   thoth's default, {{.default}}, and ask the user what to change.
+   The file also keeps changes/ in git once a release empties it{{end}}
+2. Run thoth check. If CHANGELOG.md has an Unreleased section, move each of
+   its entries into changes/ with thoth add <category> <bump> text, then
+   delete it
+3. Have agents load the workflow at session start. Show the user the change
+   before making it.
+   - Claude Code: add this SessionStart hook to .claude/settings.json,
+     keeping any hooks already there:
+     {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "thoth prime"}]}]}}
+   - Other agents: add this line to AGENTS.md:
+     Run `thoth prime` before starting work.
+4. Run thoth check in CI or a pre-commit hook, so a malformed change fails
+   before it merges

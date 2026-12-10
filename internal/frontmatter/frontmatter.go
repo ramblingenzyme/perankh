@@ -27,14 +27,14 @@ func Split(content string) (front, body string) {
 
 // Get returns the value of key in front, as Split returns it, trimmed and
 // without the quotes YAML allows around a value: bump: "minor" reads as
-// minor.
-func Get(front, key string) (string, bool) {
+// minor. It returns "" if key isn't there.
+func Get(front, key string) string {
 	for line := range strings.Lines(front) {
 		if v, ok := strings.CutPrefix(line, key+":"); ok {
-			return unquote(strings.TrimSpace(v)), true
+			return unquote(strings.TrimSpace(v))
 		}
 	}
-	return "", false
+	return ""
 }
 
 func unquote(v string) string {

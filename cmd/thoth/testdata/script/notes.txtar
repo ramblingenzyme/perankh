@@ -1,0 +1,35 @@
+mkdir .git changes
+thoth notes 1.1.0
+cmp stdout want-1.1.0
+# A v prefix matches; the link definition isn't part of the body.
+thoth notes v1.0.0
+cmp stdout want-1.0.0
+! thoth notes 2.0.0
+stderr 'no released section for 2\.0\.0'
+! thoth notes
+stderr 'usage: thoth notes <version>'
+
+-- CHANGELOG.md --
+# Changelog
+
+## [1.1.0] - 2026-02-01
+
+### Added
+
+- Bulk import
+
+## [1.0.0] - 2026-01-01
+
+### Fixed
+
+- First bug
+
+[1.1.0]: https://example.com/1.1.0
+-- want-1.1.0 --
+### Added
+
+- Bulk import
+-- want-1.0.0 --
+### Fixed
+
+- First bug

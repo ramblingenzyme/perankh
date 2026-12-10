@@ -71,7 +71,7 @@ func merge3(base, ours, theirs recFile, pool *idPool) (mergeResult, error) {
 	if header != "" {
 		b.WriteString(header + "\n\n")
 	}
-	desc, ok := pick3(base.desc, ours.desc, theirs.desc, slices.Equal)
+	desc, ok := pick3(base.desc, ours.desc, theirs.desc)
 	if ok {
 		b.WriteString(desc.String())
 	} else {
@@ -81,42 +81,34 @@ func merge3(base, ours, theirs recFile, pool *idPool) (mergeResult, error) {
 	}
 
 	// Single-valued fields merge as values; everything else as sets.
-	single := append(strings.Fields(strings.Join(desc.all("%unique"), " ")), "Id")
+	single := append(desc.words("%unique"), "Id")
 	baseByID, oursByID, theirsByID := newGraph(base.tasks).byID, newGraph(ours.tasks).byID, newGraph(theirs.tasks).byID
 	emit := func(text string) { b.WriteString("\n" + text) }
 
-	for _, o := range ours.tasks {
-		id := o.id()
+	theirsOnly := where(theirs.tasks, func(t record) bool {
+		_, inOurs := oursByID[t.id()]
+		return !inOurs
+	})
+	for i, r := range slices.Concat(ours.tasks, theirsOnly) {
+		id, inOurs := r.id(), i < len(ours.tasks)
 		bt, inBase := baseByID[id]
 		t, inTheirs := theirsByID[id]
 		switch {
-		case !inTheirs && !inBase: // added here
-			emit(o.String())
-		case !inTheirs && slices.Equal(o, bt): // deleted on theirs
-		case !inTheirs:
-			res.conflicts = append(res.conflicts, id+" (changed here, deleted on theirs)")
-			emit(markOurs + o.String() + markSplit + markTheirs)
-		default:
-			text, fields := mergeRecord(bt, o, t, single)
+		case inOurs && inTheirs:
+			text, fields := mergeRecord(bt, r, t, single)
 			for _, f := range fields {
 				res.conflicts = append(res.conflicts, id+" "+f)
 			}
 			emit(text)
-		}
-	}
-	for _, t := range theirs.tasks {
-		id := t.id()
-		if _, inOurs := oursByID[id]; inOurs {
-			continue
-		}
-		bt, inBase := baseByID[id]
-		switch {
-		case !inBase: // added on theirs
-			emit(t.String())
-		case slices.Equal(t, bt): // deleted here
+		case !inBase: // added on one side
+			emit(r.String())
+		case slices.Equal(r, bt): // deleted on the other
+		case inOurs:
+			res.conflicts = append(res.conflicts, id+" (changed here, deleted on theirs)")
+			emit(markOurs + r.String() + markSplit + markTheirs)
 		default:
 			res.conflicts = append(res.conflicts, id+" (deleted here, changed on theirs)")
-			emit(markOurs + markSplit + t.String() + markTheirs)
+			emit(markOurs + markSplit + r.String() + markTheirs)
 		}
 	}
 	res.text = b.String()
@@ -127,21 +119,15 @@ func merge3(base, ours, theirs recFile, pool *idPool) (mergeResult, error) {
 // theirs after. It returns the record text, with markers around any field
 // both sides changed differently, and the names of those fields.
 func mergeRecord(base, ours, theirs record, single []string) (string, []string) {
-	var names []string
-	for _, f := range slices.Concat(ours, theirs) {
-		if !slices.Contains(names, f.name) {
-			names = append(names, f.name)
-		}
-	}
 	var b strings.Builder
 	var conflicts []string
-	for _, name := range names {
+	for _, name := range fieldNames(ours, theirs) {
 		vb, vo, vt := base.all(name), ours.all(name), theirs.all(name)
 		if !slices.Contains(single, name) {
 			b.WriteString(fields(name, mergeSet(vb, vo, vt)))
 			continue
 		}
-		if v, ok := pick3(vb, vo, vt, slices.Equal); ok {
+		if v, ok := pick3(vb, vo, vt); ok {
 			b.WriteString(fields(name, v))
 			continue
 		}
@@ -153,11 +139,11 @@ func mergeRecord(base, ours, theirs record, single []string) (string, []string) 
 
 // pick3 is the three-way rule for one value: whichever side changed it wins;
 // both changing it differently is a conflict.
-func pick3[T any](base, ours, theirs T, eq func(T, T) bool) (T, bool) {
+func pick3[S ~[]E, E comparable](base, ours, theirs S) (S, bool) {
 	switch {
-	case eq(ours, theirs), eq(theirs, base):
+	case slices.Equal(ours, theirs), slices.Equal(theirs, base):
 		return ours, true
-	case eq(ours, base):
+	case slices.Equal(ours, base):
 		return theirs, true
 	}
 	return ours, false
@@ -165,15 +151,9 @@ func pick3[T any](base, ours, theirs T, eq func(T, T) bool) (T, bool) {
 
 // mergeSet applies both sides' additions and removals; ours' order first.
 func mergeSet(base, ours, theirs []string) []string {
-	res := slices.DeleteFunc(slices.Clone(ours), func(v string) bool {
-		return slices.Contains(base, v) && !slices.Contains(theirs, v)
-	})
-	for _, v := range theirs {
-		if !slices.Contains(base, v) && !slices.Contains(res, v) {
-			res = append(res, v)
-		}
-	}
-	return res
+	kept := where(ours, func(v string) bool { return !slices.Contains(base, v) || slices.Contains(theirs, v) })
+	added := where(theirs, func(v string) bool { return !slices.Contains(base, v) })
+	return union(kept, added...)
 }
 
 // renameCollisions gives a fresh ID to each task both branches created with

@@ -15,7 +15,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
+
+	"perankh/internal/files"
 )
 
 const (
@@ -100,11 +101,8 @@ func lockDB() (unlock func(), err error) {
 // findDB walks up from the working directory, stopping at the repository
 // root: a tasks.rec above it belongs to some other project.
 func findDB() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
+	none := fmt.Errorf("no %s here or in a parent directory up to the repository root (run ptah init)", dbFile)
+	path, err := files.Up(func(dir string) (string, error) {
 		path := filepath.Join(dir, dbFile)
 		_, err := os.Stat(path)
 		if err == nil {
@@ -113,13 +111,15 @@ func findDB() (string, error) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}
-		_, gitErr := os.Stat(filepath.Join(dir, ".git"))
-		parent := filepath.Dir(dir)
-		if parent == dir || gitErr == nil {
-			return "", fmt.Errorf("no %s here or in a parent directory up to the repository root (run ptah init)", dbFile)
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return "", none
 		}
-		dir = parent
+		return "", nil
+	})
+	if path == "" && err == nil {
+		err = none
 	}
+	return path, err
 }
 
 func (d *db) task(id string) (record, error) {
@@ -148,8 +148,8 @@ func (d *db) openBlockers(t record) []string {
 	var ids []string
 	for _, a := range d.lineage(t.id()) {
 		for _, b := range d.byID[a].blockedBy() {
-			if d.isOpen(b) && !slices.Contains(ids, b) && !slices.Contains(d.lineage(b), t.id()) {
-				ids = append(ids, b)
+			if d.isOpen(b) && !slices.Contains(d.lineage(b), t.id()) {
+				ids = union(ids, b)
 			}
 		}
 	}
@@ -204,40 +204,26 @@ func (d *db) transaction(fn func(tx *db) error) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(d.path), "."+dbFile+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-
-	// tx.tasks is the state before fn; fn's own writes don't refresh it.
-	tx := newDB(tmp.Name(), d.tasks, d.schema)
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if _, err := tool("recfix", tx.path); err != nil {
-		// Positions in the scratch copy mean nothing to the user.
-		pos := regexp.MustCompile(regexp.QuoteMeta(tx.path) + `:\d+: `)
-		return errors.New(pos.ReplaceAllString(err.Error(), ""))
-	}
-	out, err := tx.rec("recsel")
-	if err != nil {
-		return err
-	}
-	if vs := newViolations(d.violations(d.tasks), d.violations(parseRecords(out))); len(vs) > 0 {
-		return errors.New(strings.Join(vs, "\n"))
-	}
-	if err := os.Chmod(tx.path, info.Mode()); err != nil {
-		return err
-	}
-	return os.Rename(tx.path, d.path)
+	return files.Edit(d.path, string(data), info.Mode(), func(tmp string) error {
+		// tx.tasks is the state before fn; fn's own writes don't refresh it.
+		tx := newDB(tmp, d.tasks, d.schema)
+		if err := fn(tx); err != nil {
+			return err
+		}
+		if _, err := tool("recfix", tmp); err != nil {
+			// Positions in the scratch copy mean nothing to the user.
+			pos := regexp.MustCompile(regexp.QuoteMeta(tmp) + `:\d+: `)
+			return errors.New(pos.ReplaceAllString(err.Error(), ""))
+		}
+		out, err := tx.rec("recsel")
+		if err != nil {
+			return err
+		}
+		if vs := newViolations(d.violations(d.tasks), d.violations(parseRecords(out))); len(vs) > 0 {
+			return errors.New(strings.Join(vs, "\n"))
+		}
+		return nil
+	})
 }
 
 // change turns task id into next under the rules every task write follows:
@@ -251,7 +237,7 @@ func (d *db) change(id string, next record) error {
 	if err := d.checkValues(prev, next); err != nil {
 		return err
 	}
-	next = d.stampClosed(prev, next, time.Now())
+	next = d.stampClosed(prev, next)
 	return d.transaction(func(tx *db) error { return tx.replace(id, next) })
 }
 
@@ -270,13 +256,7 @@ func (d *db) set(id string, args ...string) error {
 // inside a transaction, whose recfix checks the end result.
 func (d *db) replace(id string, r record) error {
 	old, _ := d.task(id)
-	var names []string
-	for _, f := range slices.Concat(old, r) {
-		if f.name != "Id" && !slices.Contains(names, f.name) {
-			names = append(names, f.name)
-		}
-	}
-	for _, name := range names {
+	for _, name := range fieldNames(old, r) {
 		was, now := old.all(name), r.all(name)
 		for k := range min(len(was), len(now)) {
 			if was[k] != now[k] {
@@ -326,26 +306,11 @@ func (p *idPool) fresh(taken func(id string) bool) (string, error) {
 	return "", errors.New("no free task ID after 10 tries")
 }
 
-// readArchive refuses an archive with conflict markers rather than draw an
-// ID it can't check against.
 func (p *idPool) readArchive() error {
 	if p.archived != nil {
 		return nil
 	}
-	path := filepath.Join(filepath.Dir(p.dbPath), archiveFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		p.archived = map[string]bool{}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if marks := conflictMarkers(string(data)); len(marks) > 0 {
-		return fmt.Errorf("unresolved conflict markers at %s:%s; resolve them by hand so new IDs can avoid archived ones",
-			archiveFile, strings.Join(marks, ","))
-	}
-	_, tasks, err := readTasks(path)
+	tasks, err := readArchive(p.dbPath)
 	if err != nil {
 		return err
 	}

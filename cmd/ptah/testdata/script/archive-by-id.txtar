@@ -1,0 +1,37 @@
+ptah init
+let epic ptah add epic
+let child ptah add -p $epic child
+let open ptah add open
+let other ptah add other
+ptah mv $epic Done
+ptah mv $child Done
+ptah mv $other Done
+! ptah archive $open
+stderr $open' is ToDo, not closed; close it first: ptah mv '$open' Done\|WontDo'
+! ptah archive $epic
+stderr 'name them too: ptah archive '$epic' '$child
+! ptah archive -before 2025-01-01 $other
+stderr 'give one or the other'
+! ptah archive zzzz
+stderr 'no task "zzzz"'
+
+# Only the named tasks go, even though other is closed too.
+ptah note $child done in v1
+ptah archive $epic $child
+stdout 'archived 2 task\(s\)'
+ptah ls -a
+stdout \A$open.*\n$other.*\n\z
+
+# show finds an archived task, marked, with its relations resolved even when
+# they're archived too.
+ptah show $child
+stdout 'child \(archived\)'
+stdout ^Parent:\n$epic'  Done'
+! stdout 'no such task'
+stdout 'done in v1'
+ptah show $child -rec
+stdout '^Id: '$child'$'
+ptah ls -a
+! stdout $child
+! ptah show zzzz
+stderr 'no task "zzzz"'

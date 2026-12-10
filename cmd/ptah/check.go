@@ -87,5 +87,5 @@ func describeCycle(rel string, ids []string) string {
 }
 
 func newViolations(before, after []string) []string {
-	return slices.DeleteFunc(after, func(v string) bool { return slices.Contains(before, v) })
+	return where(after, func(v string) bool { return !slices.Contains(before, v) })
 }

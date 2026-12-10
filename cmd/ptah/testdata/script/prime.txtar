@@ -1,0 +1,49 @@
+ptah init
+cp tasks.rec clean.rec
+let started ptah add started
+ptah mv $started InProgress
+ptah note $started tried X
+let goal ptah add -b $started goal
+let unrelated ptah add unrelated
+ptah prime
+# Every command needed to keep the structure in step, the two not to run
+# unasked, and the rule against working through the backlog unasked.
+stdout '(?s)ptah start <id> \(to InProgress\).*# In progress'
+stdout '(?s)ptah close <id> \[note\] \(to Done\).*# In progress'
+stdout '(?s)ptah mv <id> WontDo.*# In progress'
+stdout '(?s)ptah add.*-b blocker.*# In progress'
+stdout '(?s)ptah tree.*# In progress'
+stdout '(?s)ptah link <id> blocked-by.*# In progress'
+stdout '(?s)ptah note.*# In progress'
+stdout '(?s)ptah set.*# In progress'
+stdout '(?s)Don.t rm or archive unless asked.*# In progress'
+stdout '(?s)-rec.*# In progress'
+stdout '(?s)Don.t pick up tasks unasked.*# In progress'
+stdout '(?s)# In progress.*started  '$started'.*\n  \d{4}-\d\d-\d\d \d\d:\d\d tried X\n.*# Where current work fits'
+# The goal the started work serves, not the rest of the backlog, and no
+# ready markers nudging toward a queue.
+stdout '(?s)# Where current work fits.*goal  '$goal'.*needs  started  '$started
+! stdout $unrelated
+! stdout '(?s)# Where current work fits.*ready'
+
+# prime runs every session, so it caps what it shows: the most urgent
+# started tasks, each with its description's first line and latest notes.
+cp clean.rec tasks.rec
+let busy ptah add -P P0 -d 'first line'${NL}'second line' busy
+ptah start $busy
+ptah note $busy note one
+ptah note $busy note two
+ptah note $busy note three
+ptah note $busy note four
+exec sh -c 'for i in 1 2 3 4; do ptah start $(ptah add -P P1 routine); done'
+let lowest ptah add -P P4 lowest
+ptah start $lowest
+let goal ptah add -b $lowest 'goal of the lowest'
+ptah prime
+stdout 'first line'
+stdout 'note two'
+stdout 'note four'
+stdout '\(more: ptah show '$busy'\)'
+stdout '\(1 more in progress: ptah ls\)'
+! stdout 'second line|note one'
+! stdout $lowest|$goal

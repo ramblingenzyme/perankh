@@ -1,0 +1,45 @@
+ptah init
+cp tasks.rec clean.rec
+let plain ptah add plain
+let low ptah add -P P3 low
+let urgent ptah add -P P0 urgent
+let started ptah add started
+ptah mv $started InProgress
+# Started work first whatever its priority, then most urgent, unset last.
+ptah next
+stdout \A$started.*\n$urgent.*\n$low.*\n$plain.*\n\z
+ptah ls -P P3
+stdout \A$low.*\n\z
+ptah set $urgent -P ''
+ptah ls -s ToDo
+stdout \A$low.*\n$plain.*\n$urgent.*\n\z
+! ptah add -P P9 bad
+
+# A range ranks by number, with the urgent end the project declares, and
+# everything that explains -P says which end that is.
+exec sed 's/^%type: Priority .*/%type: Priority range 1 100\n%ptah_urgent: 100/' clean.rec
+cp stdout tasks.rec
+let low ptah add -P 20 low
+let high ptah add -P 90 high
+let plain ptah add plain
+ptah next
+stdout \A$high.*\n$low.*\n$plain.*\n\z
+! ptah add -P 0 x
+stderr '\(1-100, 100 most urgent\)'
+! ptah add -P 101 x
+stderr '\(1-100, 100 most urgent\)'
+! ptah add -P high x
+stderr '\(1-100, 100 most urgent\)'
+ptah add -h
+stderr 'priority \(1-100, 100 most urgent\)'
+ptah prime
+stdout 'ptah add -P 1-100 '
+stdout 'Set priority \(100 is most urgent\)'
+env EDITOR='sh -c "cp $1 guide" sh' VISUAL= PTAH_EDIT_NO_TTY=1
+ptah edit $low
+grep '^#   Priority +1-100, 100 most urgent; once$' guide
+
+# Without the directive the low end is most urgent, as P0 is.
+exec sed -i '/^%ptah_urgent/d' tasks.rec
+ptah next
+stdout \A$low.*\n$high.*\n$plain.*\n\z

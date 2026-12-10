@@ -1,0 +1,74 @@
+ptah init
+cp tasks.rec clean.rec
+! ptah init
+# From a subdirectory, to exercise the walk up to tasks.rec.
+mkdir sub
+cd sub
+let bug ptah add -t Bug -l ui fix the thing
+stdout '\A[a-hjkmnp-z2-9]{4}\n\z'
+let second ptah add second
+cd ..
+ptah ls
+stdout $bug' +ToDo +Bug +fix the thing'
+stdout $second' +ToDo +second'
+ptah ls -rec
+stdout '^Label: ui$'
+stdout '^Created: '
+
+# The walk stops at a repository root: a tasks.rec above it is another
+# project's.
+mkdir other/.git
+cd other
+! ptah ls
+stderr 'no tasks.rec here'
+cd ..
+
+# Closed statuses start at %ptah_closed: Done, so WontDo is closed too.
+exec recset -t Task -e Id="$bug" -f Status -s WontDo tasks.rec
+ptah ls
+! stdout $bug
+ptah ls -a
+stdout $bug
+! ptah add -t NotAType x
+
+# Flags can follow the title, and -- ends them.
+let epic ptah add -t Epic launch
+let story ptah add fix login -t Story -l ui -p $epic -d first${NL}second
+ptah show $story
+stdout '^'$story'  fix login$'
+stdout '^Type: +Story$'
+stdout '^Labels: +ui$'
+stdout $epic'  ToDo  Epic  launch'
+stdout '^first\nsecond$'
+! ptah add -t Epic -p $story upside down
+stderr 'can.t be a child of'
+! ptah add -p zzzz orphan
+let dash ptah add -- -5 degrees
+ptah show $dash
+stdout '\A'$dash'  -5 degrees\n'
+
+# Blockers set at creation, once each and in order, so next never offers
+# work that can't start.
+let a ptah add a
+let b ptah add b
+let x ptah add -b $b -b $a -b $b x
+ptah show $x -rec
+stdout 'BlockedBy: '$b'\nBlockedBy: '$a'\n'
+stdout -count=2 BlockedBy
+ptah next
+! stdout $x
+! ptah add -b zzzz y
+stderr 'no task "zzzz"'
+
+# A hand-broken file is reported up front, naming the bad line.
+cp clean.rec tasks.rec
+exec sh -c 'cat broken >> tasks.rec'
+! ptah ls
+stderr 'tasks\.rec:'
+
+-- broken --
+
+Id: BAD!
+Title: x
+Status: ToDo
+Created: Sat, 05 Dec 2026 00:00:00 +0000

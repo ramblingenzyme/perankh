@@ -1,0 +1,68 @@
+# Six closed tasks, closed on days 1-6; the last is WontDo.
+ptah init
+let todo ptah add -t Bug -l ui fix login
+let doing ptah add -t Task wire up auth
+let blocked ptah add -t Story rate limiting for the public api and the admin console
+ptah link $blocked blocked-by $doing
+ptah mv $doing InProgress
+let c1 ptah add closed 1
+exec recset -t Task -e Id="$c1" -f Status -s Done tasks.rec
+exec recset -t Task -e Id="$c1" -f Closed -a 'Mon, 01 Jan 2024 09:00:00 +0000' tasks.rec
+let c2 ptah add closed 2
+exec recset -t Task -e Id="$c2" -f Status -s Done tasks.rec
+exec recset -t Task -e Id="$c2" -f Closed -a 'Mon, 02 Jan 2024 09:00:00 +0000' tasks.rec
+let c3 ptah add closed 3
+exec recset -t Task -e Id="$c3" -f Status -s Done tasks.rec
+exec recset -t Task -e Id="$c3" -f Closed -a 'Mon, 03 Jan 2024 09:00:00 +0000' tasks.rec
+let c4 ptah add closed 4
+exec recset -t Task -e Id="$c4" -f Status -s Done tasks.rec
+exec recset -t Task -e Id="$c4" -f Closed -a 'Mon, 04 Jan 2024 09:00:00 +0000' tasks.rec
+let c5 ptah add closed 5
+exec recset -t Task -e Id="$c5" -f Status -s Done tasks.rec
+exec recset -t Task -e Id="$c5" -f Closed -a 'Mon, 05 Jan 2024 09:00:00 +0000' tasks.rec
+let c6 ptah add closed 6
+exec recset -t Task -e Id="$c6" -f Status -s WontDo tasks.rec
+exec recset -t Task -e Id="$c6" -f Closed -a 'Mon, 06 Jan 2024 09:00:00 +0000' tasks.rec
+
+ptah board -w 78
+cmpenv stdout want
+ptah board -w 78 -a
+stdout $c1
+! stdout more
+ptah board -w 78 -t Bug
+stdout $todo
+! stdout $doing
+# -q shares ls's filter.
+ptah board -w 78 -q login
+stdout $todo
+! stdout $doing
+
+-- want --
+╭─ ToDo (2) ─────────────╮╭─ InProgress (1) ───────╮╭─ Closed (6) ───────────╮
+│╭──────────────────────╮││╭──────────────────────╮││╭──────────────────────╮│
+││ $todo · Bug           ││││ $doing · Task          ││││ $c6 · WontDo        ││
+││ fix login            ││││ wire up auth         ││││ closed 6             ││
+││ ui                   │││╰──────────────────────╯│││ closed 6 Jan 2024    ││
+│╰──────────────────────╯││                        ││╰──────────────────────╯│
+│╭──────────────────────╮││                        ││╭──────────────────────╮│
+││ ! $blocked · Story       │││                        │││ $c5                 ││
+││ rate limiting for    │││                        │││ closed 5             ││
+││ the public api and…  │││                        │││ closed 5 Jan 2024    ││
+│╰──────────────────────╯││                        ││╰──────────────────────╯│
+│                        ││                        ││╭──────────────────────╮│
+│                        ││                        │││ $c4                 ││
+│                        ││                        │││ closed 4             ││
+│                        ││                        │││ closed 4 Jan 2024    ││
+│                        ││                        ││╰──────────────────────╯│
+│                        ││                        ││╭──────────────────────╮│
+│                        ││                        │││ $c3                 ││
+│                        ││                        │││ closed 3             ││
+│                        ││                        │││ closed 3 Jan 2024    ││
+│                        ││                        ││╰──────────────────────╯│
+│                        ││                        ││╭──────────────────────╮│
+│                        ││                        │││ $c2                 ││
+│                        ││                        │││ closed 2             ││
+│                        ││                        │││ closed 2 Jan 2024    ││
+│                        ││                        ││╰──────────────────────╯│
+│                        ││                        ││  …1 more               │
+╰────────────────────────╯╰────────────────────────╯╰────────────────────────╯

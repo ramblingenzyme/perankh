@@ -1,0 +1,160 @@
+# Every command answers -h with its usage and summary, in a project or not.
+# Inside one, flag descriptions list the project's own values.
+mkdir project
+cd project
+ptah init
+ptah add -h
+stderr 'type \(Epic, Story, Task, Bug, Subtask\)'
+cd ..
+
+ptah init -h
+stderr '\Ausage: ptah init\ncreate tasks\.rec in the current directory\n'
+cd project
+ptah init -h
+stderr '\Ausage: ptah init\ncreate tasks\.rec in the current directory\n'
+cd ..
+
+ptah onboard -h
+stderr '\Ausage: ptah onboard\nsteps for an agent setting up ptah here\n'
+cd project
+ptah onboard -h
+stderr '\Ausage: ptah onboard\nsteps for an agent setting up ptah here\n'
+cd ..
+
+ptah prime -h
+stderr '\Ausage: ptah prime\nagent briefing: workflow, work in progress, goals\n'
+cd project
+ptah prime -h
+stderr '\Ausage: ptah prime\nagent briefing: workflow, work in progress, goals\n'
+cd ..
+
+ptah ls -h
+stderr '\Ausage: ptah ls \[flags\]\nlist open tasks; -a for all\n'
+cd project
+ptah ls -h
+stderr '\Ausage: ptah ls \[flags\]\nlist open tasks; -a for all\n'
+cd ..
+
+ptah show -h
+stderr '\Ausage: ptah show \[-rec\] <id>\na task, its relations and notes\n'
+cd project
+ptah show -h
+stderr '\Ausage: ptah show \[-rec\] <id>\na task, its relations and notes\n'
+cd ..
+
+ptah next -h
+stderr '\Ausage: ptah next \[-rec\]\ntasks ready to work on, started ones first\n'
+cd project
+ptah next -h
+stderr '\Ausage: ptah next \[-rec\]\ntasks ready to work on, started ones first\n'
+cd ..
+
+ptah tree -h
+stderr '\Ausage: ptah tree \[-a\] \[id\]\ngoals and what they need\n'
+cd project
+ptah tree -h
+stderr '\Ausage: ptah tree \[-a\] \[id\]\ngoals and what they need\n'
+cd ..
+
+ptah board -h
+stderr '\Ausage: ptah board \[flags\]\nkanban board; closed statuses share a column\n'
+cd project
+ptah board -h
+stderr '\Ausage: ptah board \[flags\]\nkanban board; closed statuses share a column\n'
+cd ..
+
+ptah graph -h
+stderr '\Ausage: ptah graph \[-a\]\nthe task graph in graphviz DOT; pipe to dot -Tsvg\n'
+cd project
+ptah graph -h
+stderr '\Ausage: ptah graph \[-a\]\nthe task graph in graphviz DOT; pipe to dot -Tsvg\n'
+cd ..
+
+ptah add -h
+stderr '\Ausage: ptah add \[flags\] title\nadd a task, print its ID\n'
+cd project
+ptah add -h
+stderr '\Ausage: ptah add \[flags\] title\nadd a task, print its ID\n'
+cd ..
+
+ptah start -h
+stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. InProgress\n'
+cd project
+ptah start -h
+stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. InProgress\n'
+cd ..
+
+ptah close -h
+stderr '\Ausage: ptah close <id> \[note\]\nmark a task done, e\.g\. Done, with optional note\n'
+cd project
+ptah close -h
+stderr '\Ausage: ptah close <id> \[note\]\nmark a task done, e\.g\. Done, with optional note\n'
+cd ..
+
+ptah mv -h
+stderr '\Ausage: ptah mv <id> <status>\nset a task.s status, e\.g\. WontDo\n'
+cd project
+ptah mv -h
+stderr '\Ausage: ptah mv <id> <status>\nset a task.s status, e\.g\. WontDo\n'
+cd ..
+
+ptah set -h
+stderr '\Ausage: ptah set <id> \[flags\] \[title\]\nchange fields; an empty value clears one\n'
+cd project
+ptah set -h
+stderr '\Ausage: ptah set <id> \[flags\] \[title\]\nchange fields; an empty value clears one\n'
+cd ..
+
+ptah note -h
+stderr '\Ausage: ptah note <id> text\nappend a dated note to a task\n'
+cd project
+ptah note -h
+stderr '\Ausage: ptah note <id> text\nappend a dated note to a task\n'
+cd ..
+
+ptah edit -h
+stderr '\Ausage: ptah edit <id>\nedit a task in \$VISUAL or \$EDITOR\n'
+cd project
+ptah edit -h
+stderr '\Ausage: ptah edit <id>\nedit a task in \$VISUAL or \$EDITOR\n'
+cd ..
+
+ptah link -h
+stderr '\Ausage: ptah link <id> <relation> <id>\nlink tasks: parent, blocked-by or related\n'
+cd project
+ptah link -h
+stderr '\Ausage: ptah link <id> <relation> <id>\nlink tasks: parent, blocked-by or related\n'
+cd ..
+
+ptah unlink -h
+stderr '\Ausage: ptah unlink <id> <relation> <id>\nremove a link\n'
+cd project
+ptah unlink -h
+stderr '\Ausage: ptah unlink <id> <relation> <id>\nremove a link\n'
+cd ..
+
+ptah rm -h
+stderr '\Ausage: ptah rm \[-r\] <id>\ndelete a task and links to it; -r its subtree\n'
+cd project
+ptah rm -h
+stderr '\Ausage: ptah rm \[-r\] <id>\ndelete a task and links to it; -r its subtree\n'
+cd ..
+
+ptah archive -h
+stderr '\Ausage: ptah archive \[flags\] \[id\.\.\.\]\nmove closed tasks to tasks-archive\.rec\n'
+cd project
+ptah archive -h
+stderr '\Ausage: ptah archive \[flags\] \[id\.\.\.\]\nmove closed tasks to tasks-archive\.rec\n'
+cd ..
+
+ptah fix -h
+stderr '\Ausage: ptah fix \[-write\]\nreport problems; -write repairs what it can\n'
+cd project
+ptah fix -h
+stderr '\Ausage: ptah fix \[-write\]\nreport problems; -write repairs what it can\n'
+cd ..
+
+# The command list is read in a terminal: keep it to 80 columns.
+! ptah
+stderr '^  init '
+! stderr '^.{81}'

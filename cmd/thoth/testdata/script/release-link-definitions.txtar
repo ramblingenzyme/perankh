@@ -1,0 +1,55 @@
+# release extends Keep a Changelog's link definitions: a compare range
+# shifts both endpoints, a tag link moves one. No definitions, or a scheme
+# thoth can't read, are left alone.
+mkdir .git changes
+thoth add added minor Feature
+thoth release 1.3.0
+grep '^## \[1\.3\.0\] - ' CHANGELOG.md
+grep '^\[1\.3\.0\]: https://e.com/c/compare/v1\.2\.0\.\.\.v1\.3\.0$' CHANGELOG.md
+
+cp tag CHANGELOG.md
+thoth add added minor Feature
+thoth release 1.3.0
+grep '^## \[1\.3\.0\] - ' CHANGELOG.md
+grep '^\[1\.3\.0\]: https://e.com/c/releases/tag/v1\.3\.0$' CHANGELOG.md
+
+cp none CHANGELOG.md
+thoth add added minor Feature
+thoth release 1.3.0
+! grep '\[1\.3\.0\]:' CHANGELOG.md
+
+cp unreadable CHANGELOG.md
+thoth add added minor Feature
+thoth release 1.3.0
+! grep '\[1\.3\.0\]:' CHANGELOG.md
+
+-- CHANGELOG.md --
+# Changelog
+
+## [1.2.0] - 2026-01-01
+
+- Older
+
+[1.2.0]: https://e.com/c/compare/v1.1.0...v1.2.0
+-- tag --
+# Changelog
+
+## [1.2.0] - 2026-01-01
+
+- Older
+
+[1.2.0]: https://e.com/c/releases/tag/v1.2.0
+-- none --
+# Changelog
+
+## [1.2.0] - 2026-01-01
+
+- Older
+-- unreadable --
+# Changelog
+
+## [1.2.0] - 2026-01-01
+
+- Older
+
+[1.2.0]: https://blog.e.com/own/1.2.0/nice

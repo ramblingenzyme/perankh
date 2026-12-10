@@ -1,0 +1,23 @@
+# Both sides changing the schema differently is left for a person, with both
+# descriptors kept, ours first; the tasks still merge.
+exec git init -q -b main
+ptah init
+exec git add tasks.rec
+exec git commit -qm base
+
+exec git checkout -qb theirs
+exec sed -i 's/Priority enum .*/Priority enum High Low/' tasks.rec
+let theirsTask ptah add theirs task
+exec git commit -qam theirs
+
+exec git checkout -q main
+exec sed -i 's/Priority enum .*/Priority enum Urgent Later/' tasks.rec
+let oursTask ptah add ours task
+exec git commit -qam ours
+
+! exec git merge -q theirs
+! ptah fix -write
+stderr 'schema \(the %rec descriptor\)'
+grep '(?s)<<<<<<< ours \(ptah\)\n.*Priority enum Urgent Later.*=======\n.*Priority enum High Low.*>>>>>>> theirs \(ptah\)\n' tasks.rec
+grep 'Id: '$oursTask tasks.rec
+grep 'Id: '$theirsTask tasks.rec

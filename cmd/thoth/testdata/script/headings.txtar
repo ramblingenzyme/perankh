@@ -1,0 +1,60 @@
+# A pre-release sorts below the release it previews.
+mkdir .git changes
+cp in-order CHANGELOG.md
+thoth check
+stdout 'no problems'
+cp out-of-order CHANGELOG.md
+! thoth check
+stdout '1\.2\.0 is listed below 1\.2\.0-rc\.1'
+
+# Between pre-releases, numbers order as numbers and come before words.
+cp pre-releases CHANGELOG.md
+! thoth check
+stdout 'rc\.x is listed below 1\.2\.0-rc\.10'
+stderr '1 problem$'
+
+# release-please's headings link the version.
+cp linked CHANGELOG.md
+thoth add fixed patch A bug
+thoth release
+stdout 'released 1\.2\.1'
+grep '(?s)## \[1\.2\.1\].*## \[1\.2\.0\]' CHANGELOG.md
+
+# A quoted bump reads as the bump inside the quotes.
+cp quoted changes/fixed/quoted.md
+thoth check
+stdout 'no problems'
+
+-- in-order --
+# Changelog
+
+## [1.2.0] - 2026-02-01
+
+## [1.2.0-rc.1] - 2026-01-20
+-- out-of-order --
+# Changelog
+
+## [1.2.0-rc.1] - 2026-01-20
+
+## [1.2.0] - 2026-02-01
+-- pre-releases --
+# Changelog
+
+## [1.2.0-rc.10] - 2026-01-01
+
+## [1.2.0-rc.x] - 2026-01-01
+
+## [1.2.0-rc.9] - 2026-01-01
+
+## [1.2.0-rc.2] - 2026-01-01
+-- linked --
+# Changelog
+
+## [1.2.0](https://example.com/compare) (2026-01-01)
+
+- Old
+-- quoted --
+---
+bump: "minor"
+---
+Export

@@ -1,0 +1,83 @@
+! ra check
+stdout '0001-no-front.md: no status'
+stdout '0002-bad-status.md: status "done" isn.t one of: proposed, accepted'
+stdout '0003-bare-number.md: status "superseded by ADR-0004" must link the replacement'
+stdout '0004-missing.md: superseded by 0099-gone.md, which isn.t in'
+stdout '0005-to-rejected.md: superseded by 0006-rejected, which was rejected'
+stdout '0007-cycle-a.md: supersede cycle: 0007-cycle-a → 0008-cycle-b → 0007-cycle-a'
+stdout '0008-cycle-b.md: supersede cycle'
+stdout '0009-untitled.md: no "# Title" heading'
+stdout '0010-amended.md: amended by 0006-rejected, which was rejected'
+stdout '0010-amended.md: amended by 0098-gone.md, which isn.t in'
+stdout '0012-amended-bare.md: status "amended by ADR-0011" must link each amending ADR'
+stdout '0013-body-links.md: links to 0099-nope.md, which isn.t in'
+stderr '12 problems'
+# A quoted status, a body link to an ADR in the set, and a URL shaped like
+# an ADR's file name are all fine.
+! stdout '0006-rejected.md'
+! stdout '1-2\.md'
+! stdout 'links to 0011-amends.md'
+
+-- docs/adr/0001-no-front.md --
+# No frontmatter
+-- docs/adr/0002-bad-status.md --
+---
+status: done
+---
+# Bad status
+-- docs/adr/0003-bare-number.md --
+---
+status: superseded by ADR-0004
+---
+# Bare
+-- docs/adr/0004-missing.md --
+---
+status: superseded by [ADR-0099](0099-gone.md)
+---
+# Missing
+-- docs/adr/0005-to-rejected.md --
+---
+status: superseded by [ADR-0006](0006-rejected.md)
+---
+# To rejected
+-- docs/adr/0006-rejected.md --
+---
+status: "rejected"
+---
+# Rejected, quoted as MADR's template does
+-- docs/adr/0007-cycle-a.md --
+---
+status: superseded by [ADR-0008](0008-cycle-b.md)
+---
+# A
+-- docs/adr/0008-cycle-b.md --
+---
+status: superseded by [ADR-0007](./0007-cycle-a.md)
+---
+# B
+-- docs/adr/0009-untitled.md --
+---
+status: accepted
+---
+-- docs/adr/0010-amended.md --
+---
+status: amended by [ADR-0011](0011-amends.md), [ADR-0006](0006-rejected.md), [ADR-0098](0098-gone.md)
+---
+# Amended
+-- docs/adr/0011-amends.md --
+---
+status: accepted
+---
+# Amends
+-- docs/adr/0012-amended-bare.md --
+---
+status: amended by ADR-0011
+---
+# Amended bare
+-- docs/adr/0013-body-links.md --
+---
+status: accepted
+---
+# Body links
+
+See [gone](0099-nope.md), [here](0011-amends.md), and [site](https://example.com/1-2.md).

@@ -1,0 +1,44 @@
+ptah init
+let epic ptah add -t Epic epic
+let child ptah add -t Story -p $epic child
+let blocker ptah add blocker
+let waiting ptah add -b $blocker waiting
+let recent ptah add recent
+ptah mv $epic Done
+ptah mv $blocker Done
+ptah mv $recent Done
+exec recset -t Task -e 'Title = "epic" || Title = "blocker"' -f Closed -s 'Mon, 01 Jan 2024 09:00:00 +0000' tasks.rec
+
+# recent closed after the cutoff; epic still has an open child.
+ptah archive -before 2025-01-01
+stdout 'unlink '$waiting' BlockedBy '$blocker
+stdout 'archived 1 task\(s\)'
+ptah ls -a
+stdout -count=4 '^\w{4} '
+! stdout $blocker
+exec recsel -t Task -P Id tasks-archive.rec
+stdout \A$blocker\n\z
+
+# Once the child closes, the epic can go too. A copy left by an earlier
+# failed run is skipped, not duplicated.
+ptah mv $child WontDo
+exec sh -c 'echo >> tasks-archive.rec; recsel -t Task -e "Title = \"epic\"" tasks.rec >> tasks-archive.rec'
+ptah archive
+ptah ls -a
+stdout \A$waiting.*\n\z
+exec recsel -t Task -c tasks-archive.rec
+stdout '\A4\n\z'
+
+# An archived copy that differs means two histories; archive refuses rather
+# than pick one, and changes neither file.
+let x ptah add x
+ptah close $x
+exec sh -c 'echo >> tasks-archive.rec; recsel -t Task -e "Title = \"x\"" tasks.rec | sed "s/^Title: x/& elsewhere/" >> tasks-archive.rec'
+cp tasks.rec live
+cp tasks-archive.rec archived
+! ptah archive
+stderr $x' is already in tasks-archive.rec with different content'
+cmp tasks.rec live
+cmp tasks-archive.rec archived
+! ptah archive -before 'June 1'
+stderr 'want YYYY-MM-DD'
