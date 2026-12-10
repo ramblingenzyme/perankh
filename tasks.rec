@@ -124,13 +124,15 @@ Closed: Thu, 10 Dec 2026 15:05:40 +1100
 Created: Wed, 09 Dec 2026 15:42:49 +1100
 Id: qbnb
 Title: thoth release adds a link definition for the new version
-Status: ToDo
+Status: Done
 Type: Task
 Priority: 10
 Parent: 9q5q
 Description: A changelog with [1.2.0]: compare links gets a new ## [1.3.0] with no definition, which renders as literal brackets. When existing definitions follow a pattern, add one for the new version; otherwise leave them alone. Preview with release -n while building it.
 Label: thoth
 BlockedBy: 3yyj
+Note: 2026-12-10 15:24 release appends the new version's Keep a Changelog link definition when the file's own follows a compare (both endpoints shift) or tag (one moves) pattern; -n previews it. No derivable pattern: left alone.
+Closed: Thu, 10 Dec 2026 15:24:47 +1100
 
 Created: Wed, 09 Dec 2026 15:42:49 +1100
 Id: rajc

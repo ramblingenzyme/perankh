@@ -118,6 +118,10 @@ thoth notes 1.3.0                        # a released section's body, for gh rel
 - **Categories** are listed in `changes/categories`, one per line in
   release order. The first `add` writes Keep a Changelog's six; edit it to
   add your own.
+- **Link definitions**: if `CHANGELOG.md` ends in Keep a Changelog's
+  `[1.2.0]: url` lines, `release` adds the matching line for the new version
+  when it follows a compare or tag pattern; files without them are left
+  alone.
 - **Bumps** are `major`, `minor` or `patch`, chosen per change. `release`
   bumps the newest version by the largest. Before 1.0 each lands one level
   lower, so 0.4.2 with a major change becomes 0.5.0; 1.0 is a version you

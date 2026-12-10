@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -71,6 +72,62 @@ func parseChangelog(path, content string) *changelog {
 // linkDefinition matches Keep a Changelog's version links at the foot of
 // the file, which a hand-kept changelog extends at every release.
 var linkDefinition = regexp.MustCompile(`^\[[^\]]+\]:\s`)
+
+// versionToken is a trailing dotted version, with or without a leading v.
+var versionToken = regexp.MustCompile(`v?\d[\w.-]*$`)
+
+// nextDef derives the link definition the new version should get, from the
+// newest release's own definition. Keep a Changelog files either compare
+// ranges, [1.2.0]: …/compare/v1.1.0...v1.2.0, or point at a tag,
+// [1.2.0]: …/releases/tag/v1.2.0; a compare shifts both endpoints, a tag
+// moves one. It returns "" when the file has no definition to follow or the
+// one it finds fits neither form, so a hand-kept scheme is left alone.
+func (c *changelog) nextDef(newVersion string) string {
+	if len(c.releases) == 0 {
+		return ""
+	}
+	newest := strings.TrimPrefix(c.releases[0].version, "v")
+	i, ok := c.defLine(newest)
+	if !ok {
+		return ""
+	}
+	_, url, _ := strings.Cut(strings.TrimRight(c.lines[i], "\n"), "]: ")
+	// The key must match the new heading verbatim (section writes "## [version]"),
+	// while the URL's version tokens keep the file's tag style.
+	if base, tip, found := strings.Cut(url, "..."); found {
+		v := versionToken.FindString(base)
+		if v == "" || trimV(tip) != newest {
+			return ""
+		}
+		return "[" + newVersion + "]: " + strings.TrimSuffix(base, v) + tip + "..." + vStyle(tip, newVersion)
+	}
+	v := versionToken.FindString(url)
+	if v == "" || trimV(v) != newest {
+		return ""
+	}
+	return "[" + newVersion + "]: " + strings.TrimSuffix(url, v) + vStyle(v, newVersion)
+}
+
+// defLine is the line index of the definition whose key names version.
+func (c *changelog) defLine(version string) (int, bool) {
+	for i, line := range c.lines {
+		if key, _, found := strings.Cut(strings.TrimRight(line, "\n"), "]: "); found && linkDefinition.MatchString(line) && trimV(strings.TrimPrefix(key, "[")) == version {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// trimV drops a leading v, and vStyle rebuilds version in sample's style, so
+// a file that tags v1.2.0 keeps the v and one that doesn't stays without.
+func trimV(s string) string { return strings.TrimPrefix(s, "v") }
+
+func vStyle(sample, version string) string {
+	if strings.HasPrefix(sample, "v") {
+		return "v" + trimV(version)
+	}
+	return trimV(version)
+}
 
 // body returns the text of the i'th release's section, from its heading to
 // the next release's, without link definitions or trailing blank lines.
@@ -138,6 +195,11 @@ func (p *project) release(version string) (string, error) {
 		return "", err
 	}
 	section := p.section(version, time.Now().Format(time.DateOnly))
+	if def := c.nextDef(version); def != "" {
+		if i, ok := c.defLine(trimV(c.releases[0].version)); ok {
+			c.lines = slices.Insert(c.lines, i, def+"\n")
+		}
+	}
 	var content string
 	if len(c.releases) == 0 {
 		content = strings.TrimRight(strings.Join(c.lines, ""), "\n") + "\n\n" + section
@@ -164,11 +226,14 @@ func (p *project) release(version string) (string, error) {
 // writing it, creating changes/categories or deleting any change. It runs
 // the same checks as release, so it refuses exactly what release would.
 func (p *project) preview(version string, out io.Writer) error {
-	version, _, err := p.plan(version)
+	version, c, err := p.plan(version)
 	if err != nil {
 		return err
 	}
 	fmt.Fprint(out, p.section(version, time.Now().Format(time.DateOnly)))
+	if def := c.nextDef(version); def != "" {
+		fmt.Fprintln(out, "\n"+def)
+	}
 	return nil
 }
 

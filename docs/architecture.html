@@ -448,7 +448,7 @@ CHANGELOG.md</code></pre>
 <tbody>
 <tr><td><code>main.go</code></td><td>The command table, run by <code>internal/cli</code>, and <code>add ls release notes check</code>.</td><td><code>tool</code></td></tr>
 <tr><td><code>changes.go</code></td><td>The <code>project</code>: finding <code>changes/</code> at the repository root (walking up to <code>.git</code>, so another tool's <code>changes/</code> deeper down is left alone), reading <code>changes/categories</code> (Keep a Changelog's six when it's missing), loading each change's bump and text, and writing new ones.</td><td><code>openProject</code>, <code>load</code></td></tr>
-<tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, <code>notes</code>: print a released section's body for <code>gh release create</code>, and <code>release</code>: <code>plan</code> checks and resolves the version, then <code>release</code> renders the section, inserts it above the newest and deletes the change files; <code>release -n</code> runs the same <code>plan</code> and only prints the section.</td><td><code>parseChangelog</code>, <code>plan</code>, <code>release</code></td></tr>
+<tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, <code>notes</code>: print a released section's body for <code>gh release create</code>, and <code>release</code>: <code>plan</code> checks and resolves the version, then <code>release</code> renders the section, inserts it above the newest, extends a Keep a Changelog link definition when one is derivable, and deletes the change files; <code>release -n</code> runs the same <code>plan</code> and only prints the section and the new definition.</td><td><code>parseChangelog</code>, <code>plan</code>, <code>release</code></td></tr>
 <tr><td><code>version.go</code></td><td>Version arithmetic: the largest pending bump, the next version (Cargo-style before 1.0), and ordering.</td><td><code>nextVersion</code></td></tr>
 <tr><td><code>check.go</code></td><td><code>thoth check</code>: missing or unknown bumps, entries that would render badly, a hand-kept Unreleased section, repeated or misordered versions, released sections edited since their tag.</td><td><code>check</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>thoth prime</code> and <code>thoth onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
@@ -472,7 +472,8 @@ version check stops a retry from listing them twice. It then prints the tag next
 (<code>git tag</code>, or <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>),
 since a section only gets the edited-since-tag check once it has a tag. <code>check</code> reads
 <code>CHANGELOG.md</code> at the git tag named by each version and compares that section,
-ignoring Keep a Changelog's link lines, which a hand-kept file extends at every release.</li>
+ignoring Keep a Changelog's link lines, which <code>release</code> now extends for the new
+version when the file's existing ones follow a compare or tag pattern.</li>
 </ul>
 
 </main>

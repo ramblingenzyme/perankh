@@ -212,6 +212,53 @@ func TestReleasePreview(t *testing.T) {
 	}
 }
 
+// release extends Keep a Changelog's link definitions when they follow a
+// recognizable pattern: a compare range shifts both endpoints, a tag link
+// moves one. No definitions, or a scheme thoth can't read, are left alone.
+func TestReleaseLinkDef(t *testing.T) {
+	cases := []struct {
+		name, defs, wantAdded string
+		wantNone              bool
+	}{
+		{"compare", "[1.2.0]: https://e.com/c/compare/v1.1.0...v1.2.0\n", "[1.3.0]: https://e.com/c/compare/v1.2.0...v1.3.0", false},
+		{"tag", "[1.2.0]: https://e.com/c/releases/tag/v1.2.0\n", "[1.3.0]: https://e.com/c/releases/tag/v1.3.0", false},
+		{"none", "", "", true},
+		{"unrecognized", "[1.2.0]: https://blog.e.com/own/1.2.0/nice\n", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := newProject(t)
+			e2e.Write(t, filepath.Join(dir, "CHANGELOG.md"), "# Changelog\n\n## [1.2.0] - 2026-01-01\n\n- Older\n\n"+c.defs)
+			e2e.Write(t, filepath.Join(dir, "changes", "added", "a.md"), "---\nbump: minor\n---\nFeature\n")
+			mustThoth(t, dir, "release", "1.3.0")
+			got := e2e.Read(t, filepath.Join(dir, "CHANGELOG.md"))
+			if c.wantNone {
+				if strings.Contains(got, "[1.3.0]:") {
+					t.Errorf("release added a definition it couldn't derive:\n%s", got)
+				}
+				return
+			}
+			if !strings.Contains(got, "## [1.3.0] - ") || !strings.Contains(got, c.wantAdded) {
+				t.Errorf("release %s: want heading and\n  %s\ngot:\n%s", c.name, c.wantAdded, got)
+			}
+		})
+	}
+
+	// -n previews the definition line too, and writes nothing.
+	dir := newProject(t)
+	changelog := filepath.Join(dir, "CHANGELOG.md")
+	e2e.Write(t, changelog, "# Changelog\n\n## [1.2.0] - 2026-01-01\n\n- Older\n\n[1.2.0]: https://e.com/c/compare/v1.1.0...v1.2.0\n")
+	e2e.Write(t, filepath.Join(dir, "changes", "added", "a.md"), "---\nbump: minor\n---\nFeature\n")
+	before := e2e.Read(t, changelog)
+	out := mustThoth(t, dir, "release", "-n", "1.3.0")
+	if !strings.Contains(out, "[1.3.0]: https://e.com/c/compare/v1.2.0...v1.3.0") {
+		t.Errorf("release -n should preview the new definition:\n%s", out)
+	}
+	if got := e2e.Read(t, changelog); got != before {
+		t.Errorf("release -n wrote to CHANGELOG.md:\n%s", got)
+	}
+}
+
 // notes prints a released section's body without its heading, for release
 // tools, reusing the same find and body the checks use.
 func TestNotes(t *testing.T) {
