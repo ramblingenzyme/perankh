@@ -103,6 +103,26 @@ func (c *changelog) find(version string) (int, bool) {
 	return 0, false
 }
 
+// notes prints a released section's body without its "## [version]" heading,
+// for release tools that take notes as a file: gh release create v1.3.0
+// --notes-file <(thoth notes 1.3.0). The version must already be released;
+// pending changes are not notes for a release that hasn't happened.
+func (p *project) notes(version string, out io.Writer) error {
+	cl, err := p.readChangelog()
+	if err != nil {
+		return err
+	}
+	i, ok := cl.find(version)
+	if !ok {
+		return fmt.Errorf("%s has no released section for %s; release it first, or run thoth ls for what's pending", files.Display(cl.path), version)
+	}
+	_, rest, _ := strings.Cut(cl.body(i), "\n")
+	if rest = strings.TrimLeft(rest, "\n"); rest != "" {
+		fmt.Fprintln(out, rest)
+	}
+	return nil
+}
+
 // release writes every unreleased change into a new section at the top of
 // CHANGELOG.md, then deletes the change files, and returns the version it
 // released. Without a version, it bumps the newest release by the largest

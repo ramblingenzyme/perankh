@@ -205,6 +205,26 @@ func TestReleasePreview(t *testing.T) {
 	}
 }
 
+// notes prints a released section's body without its heading, for release
+// tools, reusing the same find and body the checks use.
+func TestNotes(t *testing.T) {
+	dir := newProject(t)
+	e2e.Write(t, filepath.Join(dir, "CHANGELOG.md"), "# Changelog\n\n## [1.1.0] - 2026-02-01\n\n### Added\n\n- Bulk import\n\n## [1.0.0] - 2026-01-01\n\n### Fixed\n\n- First bug\n\n[1.1.0]: https://example.com/1.1.0\n")
+	if out := mustThoth(t, dir, "notes", "1.1.0"); out != "### Added\n\n- Bulk import\n" {
+		t.Errorf("notes 1.1.0 printed:\n%q", out)
+	}
+	// v prefix matches; the link-definition line is not part of the body.
+	if out := mustThoth(t, dir, "notes", "v1.0.0"); out != "### Fixed\n\n- First bug\n" {
+		t.Errorf("notes v1.0.0 printed:\n%q", out)
+	}
+	if out, err := thoth(t, dir, "notes", "2.0.0"); err == nil || !strings.Contains(out, "no released section for 2.0.0") {
+		t.Errorf("notes of an unreleased version: want an error, got %v:\n%s", err, out)
+	}
+	if out, err := thoth(t, dir, "notes"); err == nil || !strings.Contains(out, "usage: thoth notes <version>") {
+		t.Errorf("notes with no version: want usage, got %v:\n%s", err, out)
+	}
+}
+
 func TestHelp(t *testing.T) {
 	dir := newProject(t)
 	if out, err := thoth(t, dir, "add", "-h"); err == nil || !strings.Contains(out, "usage: thoth add <category> <bump> text") {

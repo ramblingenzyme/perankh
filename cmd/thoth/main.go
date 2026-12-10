@@ -20,7 +20,10 @@ var tool = cli.Tool{
 	Commands: []cli.Command{
 		{Name: "add", Args: "<category> <bump> text", Summary: "write an unreleased change, print its path", Run: cmdAdd},
 		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: cmdLs},
-		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing", Run: cmdRelease},
+		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing",
+			Run: cmdRelease},
+		{Name: "notes", Args: "<version>", Summary: "print a released section's body, for gh release create --notes-file",
+			Run: cmdNotes},
 		{Name: "check", Args: "", Summary: "report malformed changes and misordered releases", Run: cmdCheck},
 		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: cmdPrime},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up thoth in a repository", Run: cmdOnboard},
@@ -116,6 +119,17 @@ func cmdRelease(args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelog()))
 	return nil
+}
+
+func cmdNotes(args []string, out io.Writer) error {
+	if len(args) != 1 {
+		return cli.ErrUsage
+	}
+	p, err := openProject()
+	if err != nil {
+		return err
+	}
+	return p.notes(args[0], out)
 }
 
 func cmdCheck(args []string, out io.Writer) error {

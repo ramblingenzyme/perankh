@@ -154,9 +154,11 @@ BlockedBy: rajc
 Created: Wed, 09 Dec 2026 15:54:00 +1100
 Id: jq5w
 Title: thoth notes prints a released section for release tools
-Status: ToDo
+Status: Done
 Type: Task
 Priority: 7
 Parent: 9q5q
 Description: gh release create wants notes as a file; today that means cutting the section out of CHANGELOG.md by hand. Print one released section's body, without its heading, reusing changelog.body. Usage: gh release create v1.3.0 --notes-file <(thoth notes 1.3.0).
 Label: thoth
+Note: 2026-12-10 15:11 thoth notes VERSION prints a released section's body (no heading) via find+body, for gh release create --notes-file
+Closed: Thu, 10 Dec 2026 15:11:36 +1100
