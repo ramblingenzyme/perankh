@@ -77,21 +77,30 @@ Each ADR records an architectural decision and why it was made.
 - Only the user accepts an ADR: never set a status to accepted, and never rewrite an accepted ADR's reasoning; supersede or amend it
 - After changing ADRs or a merge: ra check, which names the fix for each problem. If two ADRs share a number, ask the user which to renumber
 - An amended ADR is incomplete without the ADRs its status links to: read them together
-- Superseded, rejected and deprecated ADRs are history and left out below; ra lists every command
+- Superseded, rejected and deprecated ADRs are history and left out below; ra ls lists every ADR
 
 `)
 	fmt.Fprintf(out, "# Decisions in force or proposed, in %s\n", files.Display(s.dir))
-	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	n := 0
+	var inForce []*adr
 	for _, a := range s.adrs {
 		if a.inForce() {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", a.digits, a.title, mdLink.ReplaceAllString(a.status, "$1"))
-			n++
+			inForce = append(inForce, a)
 		}
 	}
-	w.Flush()
-	if n == 0 {
+	adrTable(out, inForce)
+	if len(inForce) == 0 {
 		fmt.Fprintln(out, "(none)")
 	}
 	return nil
+}
+
+// adrTable writes one aligned line per ADR: number, title, and status with
+// any markdown link shown as its label. prime passes the decisions in force;
+// ra ls passes every ADR, so the two lists can't drift apart.
+func adrTable(out io.Writer, adrs []*adr) {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, a := range adrs {
+		fmt.Fprintf(w, "%s\t%s\t%s\n", a.digits, a.title, mdLink.ReplaceAllString(a.status, "$1"))
+	}
+	w.Flush()
 }

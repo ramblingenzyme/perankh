@@ -269,6 +269,52 @@ func TestPrime(t *testing.T) {
 	}
 }
 
+// ls lists every ADR with its title and status, in number order, using
+// prime's table but without its guidance or its in-force filter: the
+// superseded and rejected decisions a person is deciding whether to clean up
+// are exactly what ls should show.
+func TestLs(t *testing.T) {
+	dir := project(t)
+	write(t, dir, "0001-use-postgres.md", "---\nstatus: accepted\n---\n# Use Postgres\n")
+	write(t, dir, "0002-use-sqlite.md", "---\nstatus: proposed\n---\n# Use SQLite\n")
+	write(t, dir, "0003-use-mongo.md", "---\nstatus: rejected\n---\n# Use Mongo\n")
+	write(t, dir, "0004-use-mysql.md", "---\nstatus: superseded by [ADR-0002](0002-use-sqlite.md)\n---\n# Use MySQL\n")
+
+	out := mustRA(t, dir, "ls")
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("ls lists every ADR, want 4 lines:\n%s", out)
+	}
+	for i, want := range []string{"0001", "0002", "0003", "0004"} {
+		if !strings.HasPrefix(lines[i], want) {
+			t.Errorf("ls line %d should start with %s:\n%s", i+1, want, out)
+		}
+	}
+	// Every status appears, including the ones prime omits; a status link
+	// shows as its label, not its path.
+	for _, w := range []string{"accepted", "proposed", "rejected", "superseded by ADR-0002\n"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("ls lacks status %q:\n%s", w, out)
+		}
+	}
+	if strings.Contains(out, ".md") || strings.Contains(out, "# ") {
+		t.Errorf("ls shows a path or a heading, not just title and status:\n%s", out)
+	}
+
+	// The distinction from prime: a superseded ADR is history, shown by ls
+	// but left out of prime's in-force list.
+	if prime := mustRA(t, dir, "prime"); strings.Contains(prime, "Use MySQL") {
+		t.Errorf("prime should omit the superseded ADR that ls lists:\n%s", prime)
+	}
+
+	if out := mustRA(t, project(t), "ls"); out != "" {
+		t.Errorf("ls with no ADRs should print nothing, got:\n%s", out)
+	}
+	if out, err := ra(t, dir, "ls", "-x"); err == nil || !strings.Contains(out, "usage: ra ls") {
+		t.Errorf("ls with an argument: want usage, got %v:\n%s", err, out)
+	}
+}
+
 func TestOnboard(t *testing.T) {
 	out := mustRA(t, t.TempDir(), "onboard")
 	for _, w := range []string{"Ask the user where", "mkdir -p docs/adr", ".adr-dir", `"command": "ra prime"`, "ra check", "ra new"} {

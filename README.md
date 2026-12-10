@@ -88,6 +88,7 @@ ra new Use Postgres             # 0001-use-postgres.md, proposed
 ra supersede 1 Use SQLite       # replaces 0001
 ra amend 2 Cache the database   # changes part of 0002, which still holds
 ra check                        # broken statuses and links, shared numbers
+ra ls                           # every ADR with its title and status, no guidance
 ra renumber 0002-use-sqlite     # when a merge leaves two 0002s
 ```
 
@@ -95,7 +96,8 @@ Each ADR's status is in its frontmatter: `proposed`, `accepted`,
 `rejected`, `deprecated`, `superseded by [ADR-0002](0002-use-sqlite.md)`,
 or `amended by` one or more such links. You accept an ADR by editing that
 line; ra never does. For agents, `ra onboard` and `ra prime` work as
-ptah's do.
+ptah's do. `ra ls` lists the same table `ra prime` shows for the decisions in
+force, but every ADR and without the guidance.
 
 ## Changelog
 

@@ -21,6 +21,7 @@ var tool = cli.Tool{
 		{Name: "amend", Args: "<adr> title", Summary: "write a proposed ADR amending one, which still holds", Run: cmdAmend},
 		{Name: "renumber", Args: "<adr>", Summary: "move an ADR to the next free number, fixing links", Run: cmdRenumber},
 		{Name: "check", Args: "", Summary: "report bad statuses, broken links and shared numbers", Run: cmdCheck},
+		{Name: "ls", Args: "", Summary: "list every ADR with its title and status", Run: cmdLs},
 		{Name: "prime", Args: "", Summary: "agent briefing: guidance and current decisions", Run: cmdPrime},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ra in a repository", Run: cmdOnboard},
 	},
@@ -136,5 +137,20 @@ func cmdCheck(args []string, out io.Writer) error {
 		return errors.New(cli.Count(len(problems), "problem"))
 	}
 	fmt.Fprintf(out, "%s, no problems\n", cli.Count(len(set.adrs), "ADR"))
+	return nil
+}
+
+// cmdLs lists every ADR by number, title and status, using the same table
+// prime shows for the decisions in force. Unlike prime it carries no
+// guidance, so it drops cleanly into a shell.
+func cmdLs(args []string, out io.Writer) error {
+	if len(args) > 0 {
+		return cli.ErrUsage
+	}
+	set, err := openSet()
+	if err != nil {
+		return err
+	}
+	adrTable(out, set.adrs)
 	return nil
 }
