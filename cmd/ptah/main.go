@@ -297,8 +297,8 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 
 // filter is the task selection ls and board share.
 type filter struct {
-	typ, parent, priority string
-	labels                listFlag
+	typ, parent, priority, q string
+	labels                   listFlag
 }
 
 func filterFlags(fl *flag.FlagSet, d *db) *filter {
@@ -307,6 +307,7 @@ func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
 	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priorityValues()))
+	fl.StringVar(&f.q, "q", "", "only tasks whose title or description contains this text, ignoring case")
 	return f
 }
 
@@ -327,7 +328,14 @@ func (f *filter) match(t record) bool {
 	return (f.typ == "" || t.typ() == f.typ) &&
 		(f.parent == "" || t.parent() == f.parent) &&
 		(f.priority == "" || t.priority() == f.priority) &&
+		(f.q == "" || containsFold(t.title()+"\n"+t.description(), f.q)) &&
 		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) })
+}
+
+// containsFold reports whether s holds substr, ignoring case. Go's
+// strings.ContainsFold isn't a thing, so lowercase both.
+func containsFold(s, substr string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {

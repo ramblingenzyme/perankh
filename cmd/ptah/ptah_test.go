@@ -220,6 +220,7 @@ else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi
 	mustPtah(t, dir, "mv", free, "Done")
 	tagged := addTask(t, dir, "-l", "ui", "-l", "api", "tagged")
 	mustPtah(t, dir, "add", "-l", "ui", "ui only")
+	session := addTask(t, dir, "-d", "Expires the redis cache on logout", "Sessions")
 	for _, tc := range []struct {
 		args []string
 		want []string
@@ -228,11 +229,20 @@ else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi
 		{[]string{"-t", "Story"}, []string{story, story2}},
 		{[]string{"-l", "ui", "-l", "api"}, []string{tagged}},
 		{[]string{"-s", "Done"}, []string{free}},
+		{[]string{"-q", "story"}, []string{story, story2}},
+		{[]string{"-q", "LOGOUT"}, []string{session}},
 	} {
 		slices.Sort(tc.want)
 		if got := ids(tc.args...); !slices.Equal(got, tc.want) {
 			t.Errorf("ls %v = %v, want %v", tc.args, got, tc.want)
 		}
+	}
+	// -q is case-insensitive over title AND description; a no-match is empty.
+	if got := ids("-q", "redis"); !slices.Equal(got, []string{session}) {
+		t.Errorf("ls -q redis = %v, want just the session task's description match", got)
+	}
+	if got := listIDs(t, dir, "ls", "-q", "nothingmatches"); len(got) != 0 {
+		t.Errorf("ls -q with no match listed %v", got)
 	}
 	if _, err := ptah(t, dir, "ls", "-s", "Nope"); err == nil {
 		t.Error("ls -s with an unknown status succeeded")
@@ -880,6 +890,10 @@ func TestBoard(t *testing.T) {
 	}
 	if bugs := mustPtah(t, dir, "board", "-w", "78", "-t", "Bug"); !strings.Contains(bugs, todo) || strings.Contains(bugs, doing) {
 		t.Errorf("board -t Bug:\n%s", bugs)
+	}
+	// -q shares ls's filter: a board narrowed to a title match.
+	if hits := mustPtah(t, dir, "board", "-w", "78", "-q", "login"); !strings.Contains(hits, todo) || strings.Contains(hits, doing) {
+		t.Errorf("board -q login:\n%s", hits)
 	}
 }
 
