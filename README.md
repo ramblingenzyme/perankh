@@ -16,6 +16,15 @@ Three gods watch over it:
 
 Each rules a separate domain, so you can follow one or all three.
 
+## Why?
+These seem to be the bread & butter for building with agents, and the ceremony and complexity of setting up
+existing tools like beads or changesets felt too high, whereas working without any structure around these artifacts
+just made things really messy.
+
+These are very much small & minimal tools that were originally vibed in a few hours, are almost certainly buggy &
+will be very opinionated and strict, but already gave me enough structure to release 0.1.0 without much ceremony.
+They're meant to solve these problems at a certain (fairly small) scale, so if you outgrow them, then hopefully that's a good thing.
+
 ## Install
 
 Linux, macOS or another Unix. ptah needs GNU recutils; `ptah fix -write` and
