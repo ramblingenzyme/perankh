@@ -19,7 +19,7 @@ var tool = cli.Tool{
 		{Name: "supersede", Args: "<adr> title", Summary: "write a proposed ADR that replaces an accepted one", Run: overSet(2, -1, cmdSupersede)},
 		{Name: "amend", Args: "<adr> title", Summary: "write a proposed ADR amending one, which still holds", Run: overSet(2, -1, cmdAmend)},
 		{Name: "renumber", Args: "<adr>", Summary: "move an ADR to the next free number, fixing links", Run: overSet(1, 1, cmdRenumber)},
-		{Name: "check", Args: "", Summary: "report bad statuses, broken links and shared numbers", Run: overSet(0, 0, cmdCheck)},
+		{Name: "check", Args: "", Summary: "report bad statuses, broken links, missing sections and shared numbers", Run: overSet(0, 0, cmdCheck)},
 		{Name: "ls", Args: "", Summary: "list every ADR with its title and status", Run: overSet(0, 0, cmdLs)},
 		{Name: "prime", Args: "", Summary: "agent briefing: guidance and current decisions", Run: overSet(0, 0, cmdPrime)},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ra in a repository", Run: cmdOnboard},

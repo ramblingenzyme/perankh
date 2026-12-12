@@ -3,9 +3,9 @@ status: accepted
 date: 2026-12-08
 ---
 
-# 8. Fields a project adds are set with -f
+# Fields a project adds are set with -f
 
-## Context
+## Context and Problem Statement
 
 The descriptor is the schema (ADR 1), so a project can add a field like
 `%type: Estimate int` without touching ptah. recutils enforces it, and ptah
@@ -13,7 +13,13 @@ leaves it alone in storage. But only `edit` and hand edits could set it, and
 `ptah prime` tells agents never to edit `tasks.rec` by hand. A field the
 schema made `%mandatory` stopped `add` from working at all.
 
-## Decision
+## Considered Options
+
+- `-f Name=value` on `add` and `set`, validated against the descriptor
+- Allow hand edits to `tasks.rec` (breaks prime's rule)
+- Require `edit` for custom fields (interactive, unusable by agents)
+
+## Decision Outcome
 
 - `add` and `set` take `-f Name=value`, repeatable. On `set`, an empty
   value clears the field.
@@ -28,7 +34,7 @@ schema made `%mandatory` stopped `add` from working at all.
   `-f` fields.
 - `-f` sets one value. Repeated fields still need `edit`.
 
-## Consequences
+### Consequences
 
 - Extending the schema is still a one-line edit to `tasks.rec`, and now
   agents can use the new field without breaking prime's rule.

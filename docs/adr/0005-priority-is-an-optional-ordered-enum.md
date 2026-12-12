@@ -3,15 +3,20 @@ status: amended by [ADR-0009](0009-priority-can-be-a-range-with-a-declared-urgen
 date: 2026-12-07
 ---
 
-# 5. Priority is an optional ordered enum
+# Priority is an optional ordered enum
 
-## Context
+## Context and Problem Statement
 
 `next` ordered work by status, then creation order, so a bug filed today sat
 under every older task. Whoever takes the top line, person or agent, worked
-on the wrong thing. Beads ranks issues P0–P4 for the same reason.
+on the wrong thing.
 
-## Decision
+## Considered Options
+
+- Optional ordered enum (`P0`–`P4`), most urgent first, as Beads ranks issues
+- Creation order alone
+
+## Decision Outcome
 
 - An optional `Priority` field, typed `%type: Priority enum P0 P1 P2 P3 P4`
   in the template. Declared order is urgency order, most urgent first, as
@@ -22,7 +27,7 @@ on the wrong thing. Beads ranks issues P0–P4 for the same reason.
 - A file whose descriptor has no Priority enum works as before; `-P` is
   refused there, because ptah can't rank values it doesn't know.
 
-## Consequences
+### Consequences
 
 - Urgent work rises without reordering the file.
 - Started work still outranks urgent work not begun: finishing beats

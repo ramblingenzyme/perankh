@@ -20,64 +20,116 @@ stderr '12 problems'
 
 -- docs/adr/0001-no-front.md --
 # No frontmatter
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0002-bad-status.md --
 ---
 status: done
 ---
 # Bad status
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0003-bare-number.md --
 ---
 status: superseded by ADR-0004
 ---
 # Bare
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0004-missing.md --
 ---
 status: superseded by [ADR-0099](0099-gone.md)
 ---
 # Missing
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0005-to-rejected.md --
 ---
 status: superseded by [ADR-0006](0006-rejected.md)
 ---
 # To rejected
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0006-rejected.md --
 ---
 status: "rejected"
 ---
 # Rejected, quoted as MADR's template does
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0007-cycle-a.md --
 ---
 status: superseded by [ADR-0008](0008-cycle-b.md)
 ---
 # A
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0008-cycle-b.md --
 ---
 status: superseded by [ADR-0007](./0007-cycle-a.md)
 ---
 # B
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0009-untitled.md --
 ---
 status: accepted
 ---
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0010-amended.md --
 ---
 status: amended by [ADR-0011](0011-amends.md), [ADR-0006](0006-rejected.md), [ADR-0098](0098-gone.md)
 ---
 # Amended
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0011-amends.md --
 ---
 status: accepted
 ---
 # Amends
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0012-amended-bare.md --
 ---
 status: amended by ADR-0011
 ---
 # Amended bare
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0013-body-links.md --
 ---
 status: accepted
 ---
 # Body links
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 
 See [gone](0099-nope.md), [here](0011-amends.md), and [site](https://example.com/1-2.md).

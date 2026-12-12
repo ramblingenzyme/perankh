@@ -15,8 +15,8 @@ without knowing.
      {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "ra prime"}]}]}}
    - Other agents: add this line to AGENTS.md:
      Run `ra prime` before starting work.
-3. Run ra check in CI or a pre-commit hook, so a broken supersede link or two
-   ADRs sharing a number fail before they merge.
+3. Run ra check in CI or a pre-commit hook, so a broken supersede link, a
+   missing MADR section, or two ADRs sharing a number fail before they merge.
 4. Ask the user which architectural decisions already made should be
    recorded, and record each one with them: ra new <title>, then replace
    each {…} line with what it asks for. The user accepts each by changing

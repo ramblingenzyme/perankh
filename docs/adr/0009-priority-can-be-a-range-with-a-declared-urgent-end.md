@@ -3,9 +3,9 @@ status: accepted
 date: 2026-12-09
 ---
 
-# 9. Priority can be a range with a declared urgent end
+# Priority can be a range with a declared urgent end
 
-## Context
+## Context and Problem Statement
 
 Amends [ADR-0005](0005-priority-is-an-optional-ordered-enum.md), which
 made Priority an ordered enum so ptah ranks only values it knows. A project
@@ -18,7 +18,13 @@ recutils already has the type: `%type: Priority range 1 100`, which recfix
 enforces. A range has no declared order, though, and people split on
 whether 1 or 100 is the most urgent.
 
-## Decision
+## Considered Options
+
+- `range` with a `%ptah_urgent` directive naming the urgent end
+- Hundred-value enum (works but bloats every prompt and refusal with
+  values a person won't enumerate)
+
+## Decision Outcome
 
 - Priority may be typed `range MIN MAX` (or `range MAX`, from 0) as well as
   `enum`. Any other type is refused, naming both forms.
@@ -31,7 +37,7 @@ whether 1 or 100 is the most urgent.
   `1-100, 100 most urgent` rather than listing values.
 - The template keeps `enum P0 P1 P2 P3 P4`.
 
-## Consequences
+### Consequences
 
 - ADR 5 holds: ptah still ranks only values the schema declares, and a
   range declares them by its bounds.

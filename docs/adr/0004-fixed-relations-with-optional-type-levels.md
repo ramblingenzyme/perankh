@@ -3,16 +3,21 @@ status: accepted
 date: 2026-12-05
 ---
 
-# 4. Three fixed relations, with optional levels by type
+# Three fixed relations, with optional levels by type
 
-## Context
+## Context and Problem Statement
 
-Tasks need hierarchy, dependencies and loose links. Jira ties hierarchy levels
-to issue types, which turns changing a type into a conversion ritual. With no
-levels at all, "Epic" means nothing. recutils can't check references or rules
-spanning records.
+Tasks need hierarchy, dependencies and loose links. recutils can't check
+references or rules spanning records.
 
-## Decision
+## Considered Options
+
+- Three fixed relations with optional levels by type
+- Hierarchy levels tied to issue types (Jira's model) — turns changing a
+  type into a conversion ritual
+- No levels at all — "Epic" means nothing
+
+## Decision Outcome
 
 - Three relations: `Parent` (one), `BlockedBy` (on the waiting task) and
   `Related` (symmetric, stored once).
@@ -24,7 +29,7 @@ spanning records.
 - `next` lists open tasks with no open blockers and no open children. A
   missing task blocks nothing.
 
-## Consequences
+### Consequences
 
 - Levels give types meaning without Jira's rigidity.
 - Relations are plain fields: `recsel` queries them, `edit` changes them.

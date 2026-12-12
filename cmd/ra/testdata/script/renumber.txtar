@@ -24,24 +24,41 @@ ra check
 status: superseded by [ADR-0002](0002-use-sqlite.md)
 ---
 # 1. Use Postgres
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0002-use-sqlite.md --
 ---
 status: accepted
 ---
 # 2. Use SQLite
+## Context and Problem Statement
 
 Replaces [ADR-0001](0001-use-postgres.md).
+
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0002-cache-in-process.md --
 ---
 status: accepted
 ---
 # 2. Cache in process
+## Context and Problem Statement
 
 See [ADR-0002](0002-use-sqlite.md) and [the cache](0002-cache-in-process.md).
+
+## Considered Options
+## Decision Outcome
+### Consequences
 -- docs/adr/0003-logging.md --
 ---
 status: accepted
 ---
 # 3. Logging
-
+## Context and Problem Statement
 As ADR 2 says, the cache is local.
+## Considered Options
+## Decision Outcome
+### Consequences

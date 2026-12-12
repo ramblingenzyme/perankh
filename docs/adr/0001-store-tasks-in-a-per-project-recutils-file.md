@@ -3,19 +3,22 @@ status: amended by [ADR-0006](0006-archive-closed-tasks-to-a-second-file.md)
 date: 2026-12-05
 ---
 
-# 1. Store tasks in a per-project recutils file
+# Store tasks in a per-project recutils file
 
-## Context
+## Context and Problem Statement
 
 Tasks should be versioned with the code they describe, in plain text a person
 can read and fix. We want integrity checks without writing them. GNU recutils
 keeps schema and data in one text file and validates the whole file on every
 write.
 
-Storing tasks on a separate git ref would keep them out of code history and
-merges, but task state would no longer travel with the code it describes.
+## Considered Options
 
-## Decision
+- Per-project recutils file in the working tree
+- Separate git ref — keeps tasks out of code history and merges, but task
+  state no longer travels with the code it describes
+
+## Decision Outcome
 
 - One `tasks.rec` per project, found by walking up from the working
   directory. The schema is its `%rec: Task` descriptor.
@@ -27,7 +30,7 @@ merges, but task state would no longer travel with the code it describes.
   git merge `ptah fix -write` parses git's three versions itself and writes the
   merged file directly.
 
-## Consequences
+### Consequences
 
 - recutils enforces types, enums, keys and user `%constraint`s for free, and
   users can query the file with `recsel`.

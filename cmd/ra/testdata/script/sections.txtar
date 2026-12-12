@@ -1,0 +1,64 @@
+! ra check
+stdout '0001-missing-options.md: no "## Considered Options" heading'
+stdout '0002-out-of-order.md: "### Consequences" appears before "## Decision Outcome"'
+stdout '0003-all-missing.md: no "## Context and Problem Statement" heading'
+stdout '0003-all-missing.md: no "## Considered Options" heading'
+stdout '0003-all-missing.md: no "## Decision Outcome" heading'
+stdout '0003-all-missing.md: no "### Consequences" heading'
+stdout '0005-wrong-level.md: no "### Consequences" heading'
+! stdout '0004-good.md'
+! stdout '0006-extra-sections.md'
+stderr '7 problems'
+
+-- docs/adr/0001-missing-options.md --
+---
+status: accepted
+---
+# Missing options
+## Context and Problem Statement
+## Decision Outcome
+### Consequences
+-- docs/adr/0002-out-of-order.md --
+---
+status: accepted
+---
+# Out of order
+## Context and Problem Statement
+## Considered Options
+### Consequences
+## Decision Outcome
+-- docs/adr/0003-all-missing.md --
+---
+status: accepted
+---
+# All missing
+Just prose, no headings.
+-- docs/adr/0004-good.md --
+---
+status: accepted
+---
+# Good
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+### Consequences
+-- docs/adr/0005-wrong-level.md --
+---
+status: accepted
+---
+# Wrong level
+## Context and Problem Statement
+## Considered Options
+## Decision Outcome
+## Consequences
+-- docs/adr/0006-extra-sections.md --
+---
+status: accepted
+---
+# Extra sections
+## Context and Problem Statement
+### Background
+## Considered Options
+## Decision Outcome
+### Consequences
+## Links

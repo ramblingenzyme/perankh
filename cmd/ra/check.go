@@ -10,8 +10,9 @@ import (
 )
 
 // check lists what would mislead a reader: a status ra can't classify, a
-// supersede link to nothing or to a rejected ADR, a cycle of supersedes, and
-// two ADRs sharing a number. Each problem names its fix.
+// supersede link to nothing or to a rejected ADR, a cycle of supersedes, a
+// missing or out-of-order MADR section, and two ADRs sharing a number. Each
+// problem names its fix.
 func (s *set) check() []string {
 	var problems []string
 	for _, a := range s.adrs {
@@ -44,7 +45,50 @@ func (s *set) checkADR(a *adr) []string {
 	default:
 		problems = append(problems, fmt.Sprintf("status %q isn't one of: %s", a.status, strings.Join(statuses, ", ")))
 	}
+	problems = append(problems, checkSections(a)...)
 	return append(problems, s.checkBodyLinks(a)...)
+}
+
+// madrSections is the required MADR skeleton in order, matching template.md.
+var madrSections = []string{
+	"## Context and Problem Statement",
+	"## Considered Options",
+	"## Decision Outcome",
+	"### Consequences",
+}
+
+// checkSections reports required MADR headings that are absent or appear out
+// of order in the body. Scans the body once, recording where each required
+// heading first appears.
+func checkSections(a *adr) []string {
+	at := make([]int, len(madrSections))
+	for i := range at {
+		at[i] = -1
+	}
+	line := 0
+	for text := range strings.Lines(a.body) {
+		trimmed := strings.TrimRight(text, "\r\n")
+		for i, want := range madrSections {
+			if at[i] == -1 && trimmed == want {
+				at[i] = line
+			}
+		}
+		line++
+	}
+
+	var problems []string
+	for i, sec := range madrSections {
+		if at[i] == -1 {
+			problems = append(problems, fmt.Sprintf("no %q heading", sec))
+		}
+	}
+	for i := 1; i < len(at); i++ {
+		if at[i-1] != -1 && at[i] != -1 && at[i] < at[i-1] {
+			problems = append(problems, fmt.Sprintf("%q appears before %q", madrSections[i], madrSections[i-1]))
+			break
+		}
+	}
+	return problems
 }
 
 // checkBodyLinks reports a markdown link in an ADR's body to an ADR-named

@@ -3,23 +3,27 @@ status: accepted
 date: 2026-12-05
 ---
 
-# 3. Statuses are an ordered enum with one closed cut point
+# Statuses are an ordered enum with one closed cut point
 
-## Context
+## Context and Problem Statement
 
 Each project should pick its own statuses, including several closed ones
-(`Done`, `WontDo`). `next` and `ls` must know which are closed. Jira's answer,
-status categories plus a Resolution field plus transition rules, is the
-complexity ptah avoids.
+(`Done`, `WontDo`). `next` and `ls` must know which are closed.
 
-## Decision
+## Considered Options
+
+- Ordered enum with a single closed cut point
+- Status categories plus a Resolution field plus transition rules (Jira's
+  model) — the complexity ptah avoids
+
+## Decision Outcome
 
 - `%type: Status enum` order is workflow order; the first is the default.
 - `%ptah_closed` names the first closed status. It and every status after it
   are closed.
 - No transition rules. `mv` warns when starting blocked work, never refuses.
 
-## Consequences
+### Consequences
 
 - One value carries open vs. closed, checked against the enum.
 - Closed statuses must come last.

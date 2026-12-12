@@ -3,21 +3,26 @@ status: accepted
 date: 2026-12-05
 ---
 
-# 2. Random four-character task IDs
+# Random four-character task IDs
 
-## Context
+## Context and Problem Statement
 
-Tasks get created on branches. Sequential IDs collide silently when two
-branches both add #13, a stored counter conflicts on every merge, and
-recutils' `%auto` reuses IDs after deletes.
+Tasks get created on branches.
 
-## Decision
+## Considered Options
+
+- Sequential IDs — collide silently when two branches both add #13
+- Stored counter — conflicts on every merge
+- recutils `%auto` — reuses IDs after deletes
+- Random four-character IDs
+
+## Decision Outcome
 
 IDs are four random characters from `abcdefghjkmnpqrstuvwxyz23456789`, with
 no `0/o` or `1/l/i` to misread. The schema enforces format and uniqueness;
 `ptah add` redraws on a local clash.
 
-## Consequences
+### Consequences
 
 - No counter to conflict on, and deleting is safe.
 - A cross-branch collision needs the same draw on both sides: about
