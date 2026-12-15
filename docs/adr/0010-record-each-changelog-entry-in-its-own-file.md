@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: amended by [ADR-0012](0012-keep-released-sections-by-convention-not-check.md)
 date: 2026-12-09
 ---
 

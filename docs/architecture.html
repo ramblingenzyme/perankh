@@ -472,7 +472,7 @@ CHANGELOG.md</code></pre>
 <tr><td><code>changes.go</code></td><td>The <code>project</code>: finding <code>changes/</code> at the repository root (walking up to <code>.git</code>, so another tool's <code>changes/</code> deeper down is left alone), reading <code>changes/categories</code> (Keep a Changelog's six when it's missing), loading each change's bump and text, and writing new ones.</td><td><code>openProject</code>, <code>load</code></td></tr>
 <tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, <code>notes</code>: print a released section's body for <code>gh release create</code>, and <code>release</code>: <code>plan</code> checks and resolves the version, then <code>release</code> renders the section, inserts it above the newest, extends a Keep a Changelog link definition when one is derivable, and deletes the change files; <code>release -n</code> runs the same <code>plan</code> and only prints the section and the new definition.</td><td><code>parseChangelog</code>, <code>plan</code>, <code>release</code></td></tr>
 <tr><td><code>version.go</code></td><td>Version arithmetic: the largest pending bump, the next version (Cargo-style before 1.0), and ordering.</td><td><code>nextVersion</code></td></tr>
-<tr><td><code>check.go</code></td><td><code>thoth check</code>: missing or unknown bumps, entries that would render badly, a hand-kept Unreleased section, repeated or misordered versions, released sections edited since their tag.</td><td><code>check</code></td></tr>
+<tr><td><code>check.go</code></td><td><code>thoth check</code>: missing or unknown bumps, entries that would render badly, a hand-kept Unreleased section, repeated or misordered versions.</td><td><code>check</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>thoth prime</code> and <code>thoth onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
 <tr><td><code>thoth_test.go</code></td><td>End-to-end tests against the built binary, with change files and changelogs written behind thoth's back, and a real git repository and tag for the released-section check.</td><td><code>TestMain</code></td></tr>
 </tbody>
@@ -491,11 +491,11 @@ change renders as <strong>Breaking:</strong>, since grouping by category would o
 <li><strong>Released sections are history.</strong> <code>release</code> writes the new
 changelog before deleting any change, so a failure leaves the files to retry with, and the
 version check stops a retry from listing them twice. It then prints the tag next steps
-(<code>git tag</code>, or <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>),
-since a section only gets the edited-since-tag check once it has a tag. <code>check</code> reads
-<code>CHANGELOG.md</code> at the git tag named by each version and compares that section,
-ignoring Keep a Changelog's link lines, which <code>release</code> now extends for the new
-version when the file's existing ones follow a compare or tag pattern.</li>
+(<code>git tag</code>, or <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>).
+<code>release</code> adds a section above the newest and never rewrites one, and extends a
+Keep a Changelog link definition for the new version when the file's existing ones follow a
+compare or tag pattern. Keeping a released section immutable is a convention, not a check:
+<code>check</code> doesn't compare it against the tag, so a later typo or formatting fix passes.</li>
 </ul>
 
 <h2 id="internal">16. internal/, the shared layer</h2>

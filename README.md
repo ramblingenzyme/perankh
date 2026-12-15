@@ -27,8 +27,8 @@ They're meant to solve these problems at a certain (fairly small) scale, so if y
 
 ## Install
 
-Linux, macOS or another Unix. ptah needs GNU recutils; `ptah fix -write` and
-`thoth check` need git.
+Linux, macOS or another Unix. ptah needs GNU recutils; `ptah fix -write` needs
+git.
 
 ```sh
 go install github.com/ramblingenzyme/perankh/cmd/ptah@latest
@@ -90,7 +90,7 @@ ra keeps your decisions in order: one markdown file each, in
 ra new Use Postgres             # 0001-use-postgres.md, proposed
 ra supersede 1 Use SQLite       # replaces 0001
 ra amend 2 Cache the database   # changes part of 0002, which still holds
-ra check                        # broken statuses and links, shared numbers
+ra check                        # broken statuses, links, missing sections, shared numbers
 ra ls                           # every ADR with its title and status
 ra renumber 0002-use-sqlite     # when a merge leaves two 0002s
 ```
@@ -117,7 +117,7 @@ thoth ls                                      # pending changes and the next ver
 thoth release -n                              # preview the release
 thoth release                                 # pick the next version, or name one: release 1.0.0
 thoth notes 1.3.0                             # one release's notes, for gh release create
-thoth check                                   # malformed changes, edited past releases
+thoth check                                   # malformed changes, misordered releases
 ```
 
 - **Versions.** The largest pending change sets the next version. Before 1.0,
@@ -125,9 +125,9 @@ thoth check                                   # malformed changes, edited past r
   leaves going to 1.0 up to you.
 - **Categories.** Edit `changes/categories` to change them. The first
   `thoth add` creates it.
-- **Past releases.** thoth doesn't like history being rewritten. Tag each
-  release in git, and `thoth check` catches later edits; put corrections in a
-  new change.
+- **Past releases.** A released section is history: don't rewrite it. Put
+  corrections in a new change. (thoth adds sections and never rewrites one,
+  but doesn't check a hand edit against the tag — fix a typo if you must.)
 
 ## Agents
 

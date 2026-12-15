@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -11,9 +9,8 @@ import (
 )
 
 // check lists what would make a release come out wrong: a change that
-// renders badly, a hand-kept Unreleased section, release headings that
-// repeat or run out of order, and a released section edited since its tag.
-// Each problem names its fix.
+// renders badly, a hand-kept Unreleased section, and release headings that
+// repeat or run out of order. Each problem names its fix.
 func (p *project) check() ([]string, error) {
 	problems := p.changeProblems()
 	cl, err := p.readChangelog()
@@ -31,9 +28,6 @@ func (p *project) check() ([]string, error) {
 		}
 		if i > 0 && older(cl.releases[i-1].version, r.version) {
 			problems = append(problems, fmt.Sprintf("%s: %s is listed below %s, which is older; newest goes first", at, r.version, cl.releases[i-1].version))
-		}
-		if tagged, tag := taggedBody(cl, r.version); tag != "" && tagged != cl.body(i) {
-			problems = append(problems, fmt.Sprintf("%s: the %s section differs from tag %s; a released section is history, so restore it from git show %s:./%s and put any correction in a new change", at, r.version, tag, tag, files.Display(cl.path)))
 		}
 	}
 	return problems, nil
@@ -68,30 +62,4 @@ func (p *project) changeProblems() []string {
 		}
 	}
 	return problems
-}
-
-// taggedBody returns version's section as the changelog read at the
-// version's tag, and the tag. Projects tag 1.2.0 as v1.2.0 as often as not,
-// so either spelling counts. Both are empty when there is nothing to
-// compare: no git repository, no such tag yet, which is normal between a
-// release and its tag, or a tag from before the changelog had the section.
-//
-// ponytail: up to two git processes per release. git cat-file --batch
-// would read every tag in one, if a long history makes check slow.
-func taggedBody(cl *changelog, version string) (body, tag string) {
-	bare := trimV(version)
-	for _, tag := range []string{version, bare, "v" + bare} {
-		cmd := exec.Command("git", "show", "refs/tags/"+tag+":./"+filepath.Base(cl.path))
-		cmd.Dir = filepath.Dir(cl.path)
-		out, err := cmd.Output()
-		if err != nil {
-			continue
-		}
-		tagged := parseChangelog(cl.path, string(out))
-		if i, ok := tagged.find(version); ok {
-			return tagged.body(i), tag
-		}
-		return "", ""
-	}
-	return "", ""
 }
