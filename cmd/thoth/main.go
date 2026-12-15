@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"text/tabwriter"
+
+	"golang.org/x/term"
 
 	"github.com/ramblingenzyme/perankh/internal/cli"
 	"github.com/ramblingenzyme/perankh/internal/files"
@@ -90,7 +93,11 @@ func cmdRelease(args []string, out io.Writer) error {
 		return err
 	}
 	if preview {
-		return p.preview(strings.Join(rest, ""), out)
+		var b strings.Builder
+		if err := p.preview(strings.Join(rest, ""), &b); err != nil {
+			return err
+		}
+		return page(out, b.String())
 	}
 	version, err := p.release(strings.Join(rest, ""))
 	if err != nil {
@@ -102,6 +109,32 @@ func cmdRelease(args []string, out io.Writer) error {
 		"  git tag %s && git push --tags\n"+
 		"  gh release create %s --notes-file <(thoth notes %s)\n"+
 		"then git fetch --tags\n", tag, tag, version)
+	return nil
+}
+
+// page shows text through $PAGER (default less) when out is a terminal, and
+// writes it straight otherwise, so agents and pipes never wait on a pager.
+func page(out io.Writer, text string) error {
+	f, ok := out.(*os.File)
+	pager, set := os.LookupEnv("PAGER")
+	if !set {
+		pager = "less"
+	}
+	if !ok || !term.IsTerminal(int(f.Fd())) || pager == "" || pager == "cat" {
+		_, err := io.WriteString(out, text)
+		return err
+	}
+	// Through sh so PAGER can carry arguments, as git does. LESS=FRX, git's
+	// default too, makes less exit at once when the text fits one screen.
+	c := exec.Command("sh", "-c", pager)
+	c.Stdin, c.Stdout, c.Stderr = strings.NewReader(text), f, os.Stderr
+	c.Env = os.Environ()
+	if _, set := os.LookupEnv("LESS"); !set {
+		c.Env = append(c.Env, "LESS=FRX")
+	}
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("pager %q: %w; set PAGER=cat to print without one", pager, err)
+	}
 	return nil
 }
 
