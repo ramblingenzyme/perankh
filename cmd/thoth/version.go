@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/ramblingenzyme/perankh/internal/files"
 )
 
 // pending returns the largest bump the unreleased changes ask for, or ""
@@ -21,25 +19,14 @@ func (p *project) pending() string {
 	return ""
 }
 
-// upcoming describes what a bare thoth release would make, or "" when
-// there is nothing to release.
+// upcoming describes what a bare thoth release would make, or why it would
+// refuse, by running release's own plan.
 func (p *project) upcoming() string {
-	bump := p.pending()
-	if bump == "" {
-		return ""
-	}
-	cl, err := p.readChangelog()
+	version, _, err := p.plan("")
 	if err != nil {
-		return ""
+		return "Next release: blocked; thoth release says: " + err.Error()
 	}
-	if len(cl.releases) == 0 {
-		return fmt.Sprintf("Next release: a %s bump, but %s has no release to bump from; the first needs a version, like thoth release 0.1.0", bump, files.Display(cl.path))
-	}
-	v, err := nextVersion(cl.releases[0].version, bump)
-	if err != nil {
-		return "Next release: " + err.Error()
-	}
-	return fmt.Sprintf("Next release: %s (%s)", v, bump)
+	return fmt.Sprintf("Next release: %s (%s)", version, p.pending())
 }
 
 // nextVersion applies bump to version the way Cargo reads semver: before

@@ -4,7 +4,7 @@ thoth check
 stdout '0 unreleased changes, no problems'
 cd ..
 ! thoth check
-stdout 'empty.md: empty'
+stdout 'empty.md: no text'
 stdout 'bullet.md: starts with a list marker'
 stdout 'heading.md: has a heading line'
 stdout 'nobump.md: no bump'
@@ -20,6 +20,9 @@ stderr 'fix these first'
 stderr 'heading.md: has a heading line'
 stderr 'CHANGELOG.md:7: 1.10.0 is listed below 1.2.0'
 stderr 'CHANGELOG.md:11: ## Upgrading isn.t a version'
+# ls's next release comes from release's own plan, so it says the same.
+thoth ls
+stdout 'Next release: blocked; thoth release says: fix these first'
 
 -- changes/fixed/empty.md --
 ---

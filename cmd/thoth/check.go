@@ -40,31 +40,37 @@ func (p *project) check() ([]string, error) {
 }
 
 // changeProblems lists the changes a release would render wrong, or
-// couldn't place: each must have a bump and plain text.
+// couldn't place, each prefixed with its file.
 func (p *project) changeProblems() []string {
 	var problems []string
 	for _, c := range p.changes {
-		report := func(problem string) {
+		for _, problem := range c.problems() {
 			problems = append(problems, files.Display(c.path)+": "+problem)
 		}
-		switch {
-		case c.bump == "":
-			report(fmt.Sprintf("no bump; begin the file with the lines ---, bump: patch (or %s), ---", strings.Join(bumps, ", ")))
-		case !slices.Contains(bumps, c.bump):
-			report(fmt.Sprintf("bump %q isn't one of: %s", c.bump, strings.Join(bumps, ", ")))
-		}
-		if c.text == "" {
-			report("empty; write the change, or delete the file")
-			continue
-		}
-		if strings.HasPrefix(c.text, "- ") || strings.HasPrefix(c.text, "* ") {
-			report("starts with a list marker; remove it, since a release adds one")
-		}
-		for line := range strings.SplitSeq(c.text, "\n") {
-			if strings.HasPrefix(line, "#") {
-				report("has a heading line; a release puts each change under its category's heading, so write plain text")
-				break
-			}
+	}
+	return problems
+}
+
+// problems lists what's wrong with one change: it must have a bump and plain
+// text. add runs it before writing, so add never writes what check rejects.
+func (c *change) problems() []string {
+	var problems []string
+	switch {
+	case c.bump == "":
+		problems = append(problems, fmt.Sprintf("no bump; begin the file with the lines ---, bump: patch (or %s), ---", strings.Join(bumps, ", ")))
+	case !slices.Contains(bumps, c.bump):
+		problems = append(problems, fmt.Sprintf("bump %q isn't one of: %s; use major if the change breaks something users rely on, minor if it adds something, else patch", c.bump, strings.Join(bumps, ", ")))
+	}
+	if c.text == "" {
+		return append(problems, "no text; say what changed for users")
+	}
+	if strings.HasPrefix(c.text, "- ") || strings.HasPrefix(c.text, "* ") {
+		problems = append(problems, "starts with a list marker; remove it, since a release adds one")
+	}
+	for line := range strings.SplitSeq(c.text, "\n") {
+		if strings.HasPrefix(line, "#") {
+			problems = append(problems, "has a heading line; a release puts each change under its category's heading, so write plain text")
+			break
 		}
 	}
 	return problems

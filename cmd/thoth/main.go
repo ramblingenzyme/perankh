@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -47,13 +46,11 @@ func cmdAdd(p *project, args []string, out io.Writer) error {
 	if !slices.Contains(p.categories, args[0]) {
 		return fmt.Errorf("%q isn't a category; use one of: %s, or list a new one in %s", args[0], strings.Join(p.categories, ", "), files.Display(p.categoriesPath()))
 	}
-	if !slices.Contains(bumps, args[1]) {
-		return fmt.Errorf("%q isn't a bump; use major if the change breaks something users rely on, minor if it adds something, else patch", args[1])
+	c := &change{category: args[0], bump: args[1], text: strings.TrimSpace(strings.Join(args[2:], " "))}
+	if problems := c.problems(); len(problems) > 0 {
+		return fmt.Errorf("not written:\n  %s", strings.Join(problems, "\n  "))
 	}
-	if strings.TrimSpace(strings.Join(args[2:], " ")) == "" {
-		return errors.New("the change has no text; say what changed for users")
-	}
-	path, err := p.add(args[0], args[1], strings.Join(args[2:], " "))
+	path, err := p.add(c.category, c.bump, c.text)
 	if err != nil {
 		return err
 	}

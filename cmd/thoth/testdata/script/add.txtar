@@ -17,9 +17,15 @@ stdout '\Achanges/fixed/login-no-longer-loops-when-the-2.md\n\z'
 ! thoth add fix patch x
 stderr 'added, changed, deprecated, removed, fixed, security'
 ! thoth add fixed small x
-stderr 'use major if'
+stderr 'bump "small" isn.t one of: major, minor, patch; use major if'
 ! thoth add fixed patch '  '
 stderr 'no text'
+# add refuses whatever check would report about the change, writing nothing.
+! thoth add fixed patch '- A bug'
+stderr 'not written:\n  starts with a list marker'
+! thoth add fixed patch '## Formats'
+stderr 'has a heading line'
+! exists changes/fixed/a-bug.md
 
 # Another tool's changes/ below the root, like db/changes for migrations,
 # isn't thoth's.
