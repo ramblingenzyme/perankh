@@ -25,19 +25,7 @@ cp tasks.rec before
 stderr 'duplicate ID zzzz is referenced by wwww'
 cmp tasks.rec before
 
-# Every new ID is checked against the archive. A random draw can't be
-# steered onto an archived ID, so a conflicted archive stands in: each path
-# that draws must refuse it rather than skip the check.
-cp conflicted tasks-archive.rec
-cp base tasks.rec
-! ptah add x
-stderr 'conflict markers at tasks-archive.rec'
-exec sh -c 'cat duplicates >> tasks.rec'
-! ptah fix -write
-stderr 'conflict markers at tasks-archive.rec'
-
 # Closed on an open task, as a merge can leave it.
-rm tasks-archive.rec
 cp base tasks.rec
 let x ptah add reopened by a merge
 exec recset -t Task -e Id="$x" -f Closed -a 'Mon, 01 Jan 2024 09:00:00 +0000' tasks.rec
@@ -49,8 +37,6 @@ ptah fix
 ptah show $x
 ! stdout Closed:
 
--- conflicted --
-<<<<<<< HEAD
 -- duplicates --
 
 Id: yyyy

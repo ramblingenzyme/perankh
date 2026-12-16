@@ -36,8 +36,7 @@ are their whole interface, so their own tests call them directly, and keep
 ## Rules that aren't obvious from the code
 
 - Writes go through `db.transaction`, never straight to `tasks.rec`. The
-  exceptions are `fix -write`'s merge and `archive`, and both are justified
-  in their ADRs.
+  exception is `fix -write`'s merge, justified in its ADR.
 - A command changes a task by handing the new record to `db.change`, which
   checks enum values, stamps `Closed`, and runs `db.replace` in a
   transaction. `replace` touches only values that differ, so `tasks.rec`

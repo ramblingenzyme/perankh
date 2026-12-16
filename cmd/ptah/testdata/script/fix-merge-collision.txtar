@@ -19,11 +19,6 @@ exec recins -t Task -f Id -v zzzz -f Title -v 'ours zzzz' -f Status -v ToDo task
 exec git commit -qam ours
 ! exec git merge -q theirs
 
-# The rename draws an ID, which needs a readable archive.
-cp conflicted tasks-archive.rec
-! ptah fix -write
-stderr 'conflict markers at tasks-archive.rec'
-rm tasks-archive.rec
 ! ptah fix -write
 stderr $x' Title'
 stdout 'rename zzzz → \w{4}'
@@ -43,5 +38,3 @@ let renamed recsel -t Task -e 'Title = "theirs zzzz"' -P Id tasks.rec
 ptah show $waiter
 stdout '^Blocked by:\n'$renamed'.*theirs zzzz'
 
--- conflicted --
-<<<<<<< HEAD

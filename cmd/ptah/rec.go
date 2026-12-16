@@ -300,46 +300,19 @@ func (d *db) replace(id string, r record) error {
 	return nil
 }
 
-// idPool hands out every new task ID, so none matches an archived task: that
-// task's ID would collide the next time ptah archive ran.
-type idPool struct {
-	dbPath   string
-	archived map[string]bool // read on the first draw
-}
-
-func newIDPool(dbPath string) *idPool { return &idPool{dbPath: dbPath} }
-
-// fresh draws random IDs until one is neither archived nor taken. Ten misses
-// in a row means the ID space is nearly full.
-func (p *idPool) fresh(taken func(id string) bool) (string, error) {
-	if err := p.readArchive(); err != nil {
-		return "", err
-	}
+// freshID draws random IDs until one isn't taken. Ten misses in a row means
+// the ID space is nearly full.
+func freshID(taken func(id string) bool) (string, error) {
 	for range 10 {
 		b := make([]byte, idLen)
 		for i := range b {
 			b[i] = idAlphabet[rand.IntN(len(idAlphabet))]
 		}
-		if id := string(b); !p.archived[id] && !taken(id) {
+		if id := string(b); !taken(id) {
 			return id, nil
 		}
 	}
 	return "", errors.New("no free task ID after 10 tries")
-}
-
-func (p *idPool) readArchive() error {
-	if p.archived != nil {
-		return nil
-	}
-	tasks, err := readArchive(p.dbPath)
-	if err != nil {
-		return err
-	}
-	p.archived = map[string]bool{}
-	for _, t := range tasks {
-		p.archived[t.id()] = true
-	}
-	return nil
 }
 
 // step is one change to the database: what it does, in words, and doing it.

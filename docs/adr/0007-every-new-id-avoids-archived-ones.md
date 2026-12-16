@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR-0013](0013-drop-the-archive.md)
 date: 2026-12-08
 ---
 

@@ -142,13 +142,6 @@ ptah rm -h
 stderr '\Ausage: ptah rm \[-r\] <id>\ndelete a task and links to it; -r its subtree\n'
 cd ..
 
-ptah archive -h
-stderr '\Ausage: ptah archive \[flags\] \[id\.\.\.\]\nmove closed tasks to tasks-archive\.rec\n'
-cd project
-ptah archive -h
-stderr '\Ausage: ptah archive \[flags\] \[id\.\.\.\]\nmove closed tasks to tasks-archive\.rec\n'
-cd ..
-
 ptah fix -h
 stderr '\Ausage: ptah fix \[-write\]\nreport problems; -write repairs what it can\n'
 cd project

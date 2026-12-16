@@ -69,7 +69,6 @@ runs, and why the parts are shaped the way they are. For using <code>ptah</code>
   <li><a href="#merging">Merging and repair</a></li>
   <li><a href="#views">Views</a></li>
   <li><a href="#agents">Agents</a></li>
-  <li><a href="#archive">Archive</a></li>
   <li><a href="#testing">Testing</a></li>
   <li><a href="#extending">Extending it</a></li>
   <li><a href="#ra">ra, for decision records</a></li>
@@ -83,7 +82,7 @@ runs, and why the parts are shaped the way they are. For using <code>ptah</code>
 with one direct third-party dependency (<code>golang.org/x/term</code>, for terminal size and TTY
 checks; <code>x/sys</code> comes in under it). The module builds three binaries —
 <code>ptah</code>, <code>ra</code>, <code>thoth</code> — and the code they share lives in
-<code>internal/</code>, one package per concern (see <a href="#internal">§ 16</a>). It doesn't
+<code>internal/</code>, one package per concern (see <a href="#internal">§ 15</a>). It doesn't
 own a storage engine. Tasks live in <code>tasks.rec</code>, a
 <a href="https://www.gnu.org/software/recutils/">GNU recutils</a> file committed with the
 project, and almost every read and write goes through the recutils command-line tools.
@@ -95,7 +94,7 @@ three-way merge, and views.</p>
   <title id="dia-title">ptah's layers</title>
   <desc id="dia-desc">Commands in main.go and their own files call into the db layer in rec.go.
   The db layer uses schema, record, graph and check, and runs the recutils tools against
-  tasks.rec. fix and merge read git's merge stages directly. archive writes tasks-archive.rec.</desc>
+  tasks.rec. fix and merge read git's merge stages directly.</desc>
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="fill: var(--muted)"/>
@@ -104,7 +103,7 @@ three-way merge, and views.</p>
 
   <rect class="box-strong" x="20" y="16" width="720" height="62" rx="8"/>
   <text class="label" x="36" y="40">Commands</text>
-  <text class="sub" x="36" y="58">main.go table · add ls show next start close mv set note … · edit.go · fix.go · archive.go</text>
+  <text class="sub" x="36" y="58">main.go table · add ls show next start close mv set note … · edit.go · fix.go</text>
   <text class="sub" x="36" y="72">views: board.go · graphview.go (tree, graph) · agent.go (prime, onboard)</text>
 
   <rect class="box-strong" x="20" y="118" width="440" height="62" rx="8"/>
@@ -125,8 +124,6 @@ three-way merge, and views.</p>
 
   <rect class="box" x="20" y="296" width="210" height="28" rx="6"/>
   <text class="sub" x="36" y="314">tasks.rec</text>
-  <rect class="box" x="250" y="296" width="210" height="28" rx="6"/>
-  <text class="sub" x="266" y="314">tasks-archive.rec</text>
   <rect class="box" x="490" y="296" width="250" height="28" rx="6"/>
   <text class="sub" x="506" y="314">git index (merge stages)</text>
 
@@ -135,13 +132,12 @@ three-way merge, and views.</p>
   <path class="arrow" d="M460 149 H486"/>
   <path class="arrow" d="M240 180 V216"/>
   <path class="arrow" d="M125 276 V292"/>
-  <path class="arrow" d="M355 276 V292"/>
   <path class="arrow" d="M615 296 V280"/>
   <path class="arrow" d="M700 78 C 760 150, 760 190, 700 216"/>
 </svg>
 <figcaption>Commands sit on the db layer; the db layer runs recutils over
-<code>tasks.rec</code>. Only <code>fix -write</code> (through <code>merge.go</code>) and
-<code>archive</code> write files directly.</figcaption>
+<code>tasks.rec</code>. Only <code>fix -write</code> (through <code>merge.go</code>) writes the
+file directly.</figcaption>
 </figure>
 
 <h2 id="files">2. File map</h2>
@@ -158,7 +154,6 @@ three-way merge, and views.</p>
 <tr><td><code>edit.go</code></td><td><code>ptah edit</code>: the editor loop, the guide each session ends with (built from the schema, like git's commit template), the save that rechecks for concurrent changes, the no-terminal guard.</td><td><code>cmdEdit</code>, <code>saveEdit</code></td></tr>
 <tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge, dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
 <tr><td><code>merge.go</code></td><td>The three-way merge by task and field, from git's index stages.</td><td><code>merge3</code></td></tr>
-<tr><td><code>archive.go</code></td><td><code>ptah archive</code>: moving closed tasks to <code>tasks-archive.rec</code> without ever losing one, and the read-only archive view <code>ptah show</code> falls back to.</td><td><code>cmdArchive</code>, <code>withArchive</code></td></tr>
 <tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
 <tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
@@ -217,7 +212,7 @@ access level that decides what <code>run</code> sets up before calling it:</p>
 <thead><tr><th scope="col">Access</th><th scope="col">Meaning</th><th scope="col">Used by</th></tr></thead>
 <tbody>
 <tr><td><code>readDB</code></td><td>Load and validate; no lock.</td><td>ls, show, next, tree, graph, board, prime; edit and rm (which lock later)</td></tr>
-<tr><td><code>writeDB</code></td><td>Take the write lock, then load, and hold the lock until the command returns, so it never acts on a stale read.</td><td>add, start, close, mv, set, note, link, unlink, archive</td></tr>
+<tr><td><code>writeDB</code></td><td>Take the write lock, then load, and hold the lock until the command returns, so it never acts on a stale read.</td><td>add, start, close, mv, set, note, link, unlink</td></tr>
 <tr><td><code>noDB</code></td><td>No database handed in.</td><td>init (creates it), onboard (runs before it), fix (must open a file that fails validation)</td></tr>
 </tbody>
 </table>
@@ -262,8 +257,8 @@ assembles that sequence itself.</p>
 <li><strong>Steps.</strong> A <code>step</code> pairs a description with the change it makes.
 Commands that do several things build their steps first, so the same plan can be applied
 (<code>apply</code>) or only listed (<code>ptah fix</code> without <code>-write</code>).
-<code>removeSteps</code> and <code>unlinkSteps</code> are shared by <code>rm</code>,
-<code>archive</code> and <code>fix</code>.</li>
+<code>unlinkSteps</code> is shared by <code>rm</code> (through
+<code>removeSteps</code>) and <code>fix</code>.</li>
 <li><strong><code>replace</code></strong> turns a task into a new version by touching only
 values that differ, each set in place. A status change is one <code>recset</code> call and a
 one-line diff, so <code>tasks.rec</code> diffs in review show what changed and nothing else.</li>
@@ -361,23 +356,7 @@ agent to carry out where the user can see them, ending with building the first g
 user rather than importing a backlog. <code>ptah init</code> never edits agent files.</li>
 </ul>
 
-<h2 id="archive">11. Archive</h2>
-<p>Every command re-reads the whole of <code>tasks.rec</code>, so closed tasks cost time
-forever. <code>ptah archive</code> moves them into <code>tasks-archive.rec</code>
-(<a href="adr/0006-archive-closed-tasks-to-a-second-file.md">ADR 6</a>). The order of
-operations is the design: the archive is written and validated first, and only then do tasks
-leave <code>tasks.rec</code>. A failure in between leaves a duplicate, which a retry skips,
-never a lost task. A closed task with children still open stays, so no parent link dangles.
-Tasks named by ID are refused instead of skipped, since the user asked for them. Every new ID, from <code>add</code> or from <code>fix -write</code> renaming a duplicate or
-a merge collision, comes from an <code>idPool</code>, which keeps it clear of archived ones
-(<a href="adr/0007-every-new-id-avoids-archived-ones.md">ADR 7</a>).</p>
-<p><code>ptah show <id></code> falls back to the archive when an id is no longer in
-<code>tasks.rec</code>: it reads <code>tasks-archive.rec</code>, renders the record through the
-same view as a live task — so its relations resolve even when they are archived too — and marks
-the title <code>(archived)</code>. It is read-only; nothing writes back to the archive, so the
-task does not return to <code>tasks.rec</code>.</p>
-
-<h2 id="testing">12. Testing</h2>
+<h2 id="testing">11. Testing</h2>
 <p>Tests are end to end. <code>TestMain</code> builds the binary once, through
 <code>internal/e2e</code>, which all three tools' tests share; each test makes a
 temporary project (and, for merge tests, a git repository), drives <code>ptah</code> as a user
@@ -391,7 +370,7 @@ GOCOVERDIR=/tmp/cov go test -count=1 ./cmd/... &amp;&amp; go tool covdata percen
 <p>Needs GNU recutils and git on <code>PATH</code>; graphviz is optional (the graph test
 checks the DOT parses when <code>dot</code> is present).</p>
 
-<h2 id="extending">13. Extending it</h2>
+<h2 id="extending">12. Extending it</h2>
 <ul>
 <li><strong>A new command:</strong> a row in <code>commands</code> and a
 <code>cmdX(d *db, args []string, out io.Writer) error</code>. Pick its access level; parse
@@ -409,7 +388,7 @@ switches on relations. It is a code change by design
 <code>ra new</code>.</li>
 </ul>
 
-<h2 id="ra">14. ra, for decision records</h2>
+<h2 id="ra">13. ra, for decision records</h2>
 <p><code>cmd/ra</code> is a second, smaller binary in the same module. It keeps
 <a href="https://adr.github.io/madr/">MADR</a> decision records, wherever the repository keeps them, and
 never calls ptah (<a href="adr/0011-the-three-tools-stay-independent.md">ADR 11</a>): the files are the whole database, and ra needs neither recutils nor
@@ -446,10 +425,10 @@ to mark it superseded or renumber it, always by writing a temporary file and ren
 place. Accepting is a one-line edit a person makes.</li>
 </ul>
 
-<h2 id="thoth">15. thoth, for the changelog</h2>
+<h2 id="thoth">14. thoth, for the changelog</h2>
 <p><code>cmd/thoth</code> is a third binary, calling neither of the others
 (<a href="adr/0011-the-three-tools-stay-independent.md">ADR 11</a>). It shares the
-<code>internal/</code> plumbing (<a href="#internal">§ 16</a>): <code>cli</code>, which runs a
+<code>internal/</code> plumbing (<a href="#internal">§ 15</a>): <code>cli</code>, which runs a
 flagless command table (the flags a command takes, like <code>release -n</code>, it parses
 itself); <code>frontmatter</code>, which reads the <code>key: value</code> lines of a markdown
 file's frontmatter, quotes stripped; and <code>files</code>, whose <code>Write</code> replaces
@@ -498,7 +477,7 @@ compare or tag pattern. Keeping a released section immutable is a convention, no
 <code>check</code> doesn't compare it against the tag, so a later typo or formatting fix passes.</li>
 </ul>
 
-<h2 id="internal">16. internal/, the shared layer</h2>
+<h2 id="internal">15. internal/, the shared layer</h2>
 <p>The three binaries are independent at the front door — none calls another
 (<a href="adr/0011-the-three-tools-stay-independent.md">ADR 11</a>) — but they share
 plumbing, one package per concern. Nothing here knows about tasks, ADRs or changes; each

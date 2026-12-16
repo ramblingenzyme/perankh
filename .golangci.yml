@@ -33,7 +33,7 @@ linters:
         - G104 # errcheck covers it, with the exclusions above
         - G204 # ptah exists to run recutils and git with arguments it builds
         - G702 # taint twin of G204: recurs through tool()/exec on args ptah builds; gosec also reports it non-deterministically
-        - G301 # tasks.rec and its archive are committed files: 0644 is right
+        - G301 # tasks.rec is a committed file: 0644 is right
         - G302
         - G306
         - G304 # paths come from the user's own project

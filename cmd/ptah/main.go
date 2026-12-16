@@ -64,7 +64,6 @@ func init() {
 		{Name: "link", Args: "<id> <relation> <id>", Summary: "link tasks: parent, blocked-by or related", Run: over(writeDB, flagless("link", 3, 3, cmdLink))},
 		{Name: "unlink", Args: "<id> <relation> <id>", Summary: "remove a link", Run: over(writeDB, flagless("unlink", 3, 3, cmdUnlink))},
 		{Name: "rm", Args: "[-r] <id>", Summary: "delete a task and links to it; -r its subtree", Run: over(readDB, cmdRm)},
-		{Name: "archive", Args: "[flags] [id...]", Summary: "move closed tasks to " + archiveFile, Run: over(writeDB, cmdArchive)},
 		{Name: "fix", Args: "[-write]", Summary: "report problems; -write repairs what it can", Run: over(noDB, cmdFix)},
 	}}
 }
@@ -189,7 +188,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 		}
 	}
 
-	id, err := newIDPool(d.path).fresh(d.has)
+	id, err := freshID(d.has)
 	if err != nil {
 		return err
 	}
@@ -373,13 +372,6 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 		return cli.ErrUsage
 	}
 	id := pos[0]
-	archived := !d.has(id)
-	if archived {
-		var err error
-		if d, err = d.withArchive(); err != nil {
-			return err
-		}
-	}
 	t, err := d.task(id)
 	if err != nil {
 		return err
@@ -389,11 +381,7 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 		return nil
 	}
 
-	title := t.title()
-	if archived {
-		title += " (archived)"
-	}
-	fmt.Fprintf(out, "%s  %s\n", id, title)
+	fmt.Fprintf(out, "%s  %s\n", id, t.title())
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, f := range []struct{ label, value string }{
 		{"Status:", t.status()},

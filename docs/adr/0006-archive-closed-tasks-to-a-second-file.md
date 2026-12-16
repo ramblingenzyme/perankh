@@ -1,5 +1,5 @@
 ---
-status: amended by [ADR-0007](0007-every-new-id-avoids-archived-ones.md)
+status: superseded by [ADR-0013](0013-drop-the-archive.md)
 date: 2026-12-07
 ---
 

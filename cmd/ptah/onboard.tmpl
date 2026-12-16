@@ -11,10 +11,8 @@ on what, and what matters most. People and agents both read and keep it.
      {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "ptah prime"}]}]}}
    - Other agents: add this line to AGENTS.md:
      Run `ptah prime` before starting work.
-3. Commit tasks.rec with the code it describes, and tasks-archive.rec too
-   once ptah archive creates it. When a merge conflicts in tasks.rec, run
-   ptah fix -write rather than resolving it by hand; a conflict in
-   tasks-archive.rec is resolved by hand.
+3. Commit tasks.rec with the code it describes. When a merge conflicts in
+   tasks.rec, run ptah fix -write rather than resolving it by hand.
 4. Ask the user what they're working towards, and build the first goals with
    them: a task per goal, broken down with -p, ordered with -b, ranked with
    -P. Show the result with ptah tree and adjust until it matches how they see

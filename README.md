@@ -75,9 +75,6 @@ change:
 - **Your own fields**, like `%type: Estimate int`. Set them with
   `-f Estimate=3`.
 
-**Archiving.** `ptah archive` clears closed tasks off the workbench and into
-`tasks-archive.rec`, so ptah works faster. `ptah show` still finds them.
-
 **Merge conflicts.** If `tasks.rec` conflicts, ptah can mend it: run
 `ptah fix -write`. You only have to settle fields that both sides changed.
 
