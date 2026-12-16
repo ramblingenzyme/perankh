@@ -135,10 +135,6 @@ func (c *changelog) body(i int) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func (c *changelog) unreleasedProblem() string {
-	return fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> text, then delete the section", files.Display(c.path), c.unreleased)
-}
-
 // find returns the index in releases of version, taking v1.0 and 1.0 as
 // the same.
 func (c *changelog) find(version string) (int, bool) {
@@ -233,15 +229,16 @@ func (p *project) plan(version string) (string, *changelog, error) {
 	if len(p.changes) == 0 {
 		return "", nil, errors.New("no unreleased changes to release; record one with thoth add <category> <bump> text")
 	}
-	if problems := p.changeProblems(); len(problems) > 0 {
-		return "", nil, fmt.Errorf("fix these changes first:\n  %s", strings.Join(problems, "\n  "))
+	problems, err := p.check()
+	if err != nil {
+		return "", nil, err
+	}
+	if len(problems) > 0 {
+		return "", nil, fmt.Errorf("fix these first:\n  %s", strings.Join(problems, "\n  "))
 	}
 	c, err := p.readChangelog()
 	if err != nil {
 		return "", nil, err
-	}
-	if c.unreleased > 0 {
-		return "", nil, errors.New(c.unreleasedProblem())
 	}
 	if version == "" {
 		if len(c.releases) == 0 {

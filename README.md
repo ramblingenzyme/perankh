@@ -114,7 +114,7 @@ thoth ls                                      # pending changes and the next ver
 thoth release -n                              # preview the release
 thoth release                                 # pick the next version, or name one: release 1.0.0
 thoth notes 1.3.0                             # one release's notes, for gh release create
-thoth check                                   # malformed changes, misordered releases
+thoth check                                   # malformed changes, non-version headings, misordered releases
 ```
 
 - **Versions.** The largest pending change sets the next version. Before 1.0,

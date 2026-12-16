@@ -9,8 +9,10 @@ import (
 )
 
 // check lists what would make a release come out wrong: a change that
-// renders badly, a hand-kept Unreleased section, and release headings that
-// repeat or run out of order. Each problem names its fix.
+// renders badly, a hand-kept Unreleased section, a ## heading that isn't a
+// version, and release headings that repeat or run out of order. Each
+// problem names its fix. release refuses on any of them, so the two never
+// disagree.
 func (p *project) check() ([]string, error) {
 	problems := p.changeProblems()
 	cl, err := p.readChangelog()
@@ -18,10 +20,14 @@ func (p *project) check() ([]string, error) {
 		return nil, err
 	}
 	if cl.unreleased > 0 {
-		problems = append(problems, cl.unreleasedProblem())
+		problems = append(problems, fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> text, then delete the section", files.Display(cl.path), cl.unreleased))
 	}
 	for i, r := range cl.releases {
 		at := fmt.Sprintf("%s:%d", files.Display(cl.path), r.line)
+		if _, ok := numbers(r.version); !ok {
+			problems = append(problems, fmt.Sprintf("%s: %s isn't a version, but every ## heading is a release; make it ### under a release, or remove it", at, strings.TrimSpace(cl.lines[r.line-1])))
+			continue
+		}
 		if first, _ := cl.find(r.version); cl.releases[first].line != r.line {
 			problems = append(problems, fmt.Sprintf("%s: %s repeats the section at line %d; merge the two", at, r.version, cl.releases[first].line))
 			continue

@@ -12,7 +12,14 @@ stdout 'huge.md: bump "huge" isn.t one of: major, minor, patch'
 stdout 'CHANGELOG.md:3 has an Unreleased section'
 stdout 'CHANGELOG.md:7: 1.10.0 is listed below 1.2.0'
 stdout 'CHANGELOG.md:9: v1.2.0 repeats the section at line 5'
-stderr '8 problems'
+stdout 'CHANGELOG.md:11: ## Upgrading isn.t a version, but every ## heading is a release'
+stderr '9 problems'
+# release refuses on the same rules, so check passing means release can go.
+! thoth release 2.0.0
+stderr 'fix these first'
+stderr 'heading.md: has a heading line'
+stderr 'CHANGELOG.md:7: 1.10.0 is listed below 1.2.0'
+stderr 'CHANGELOG.md:11: ## Upgrading isn.t a version'
 
 -- changes/fixed/empty.md --
 ---
@@ -49,3 +56,5 @@ Rewrite
 ## [1.10.0] - 2026-03-01
 
 ## [v1.2.0] - 2026-01-01
+
+## Upgrading

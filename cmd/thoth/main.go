@@ -27,7 +27,7 @@ var tool = cli.Tool{
 			Run: cmdRelease},
 		{Name: "notes", Args: "<version>", Summary: "print a released section's body, for gh release create --notes-file",
 			Run: overProject(1, 1, cmdNotes)},
-		{Name: "check", Args: "", Summary: "report malformed changes and misordered releases", Run: overProject(0, 0, cmdCheck)},
+		{Name: "check", Args: "", Summary: "report malformed changes, non-version ## headings and misordered releases", Run: overProject(0, 0, cmdCheck)},
 		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: overProject(0, 0, cmdPrime)},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up thoth in a repository", Run: cmdOnboard},
 	},
