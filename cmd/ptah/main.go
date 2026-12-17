@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/ramblingenzyme/perankh/internal/cli"
 	"github.com/ramblingenzyme/perankh/internal/files"
@@ -161,66 +160,6 @@ func cmdInit(*db, []string, io.Writer) error {
 	}
 	return err
 }
-
-func cmdAdd(d *db, args []string, out io.Writer) error {
-	fl := newFlags("add")
-	typ := fl.String("t", "", choices("type", strings.Join(d.types, ", ")))
-	prio := fl.String("P", "", choices("priority", d.priorityValues()))
-	var labels listFlag
-	fl.Var(&labels, "l", "label (repeatable)")
-	parent := fl.String("p", "", "parent task's ID")
-	var blockers listFlag
-	fl.Var(&blockers, "b", "ID of a task this one is blocked by (repeatable)")
-	desc := fl.String("d", "", "description")
-	var extra listFlag
-	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
-	title := strings.Join(parseInterspersed(fl, args), " ")
-	if title == "" {
-		return cli.ErrUsage
-	}
-	userFields, err := d.userFields(extra)
-	if err != nil {
-		return err
-	}
-	for _, ref := range append(slices.Clone(blockers), *parent) {
-		if _, err := d.task(ref); ref != "" && err != nil {
-			return err
-		}
-	}
-
-	id, err := freshID(d.has)
-	if err != nil {
-		return err
-	}
-	r := record{{"Id", id}, {"Title", title}, {"Status", d.statuses[0]}}
-	for _, f := range []field{{"Type", *typ}, {"Priority", *prio}, {"Parent", *parent}, {"Description", *desc}} {
-		if f.value != "" {
-			r = append(r, f)
-		}
-	}
-	for _, l := range labels {
-		r = union(r, field{"Label", l})
-	}
-	for _, f := range userFields {
-		if f.value != "" {
-			r = append(r, f)
-		}
-	}
-	for _, b := range blockers {
-		r = union(r, field{"BlockedBy", b})
-	}
-	if err := d.checkValues(nil, r); err != nil {
-		return err
-	}
-	// A transaction, not a bare insert, so a parent on the wrong level is
-	// refused like it is in link.
-	if err := d.transaction(func(tx *db) error { return tx.insert(r) }); err != nil {
-		return d.explainWrite(err, userFields)
-	}
-	fmt.Fprintln(out, id)
-	return nil
-}
-
 func cmdLs(d *db, args []string, out io.Writer) error {
 	fl := newFlags("ls")
 	all := fl.Bool("a", false, "include closed tasks")
@@ -244,124 +183,6 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 	d.sortByStatusPriority(tasks)
 
 	return printList(out, tasks, *raw)
-}
-
-// filter is the task selection ls and board share.
-type filter struct {
-	typ, parent, priority, q  string
-	labels                    listFlag
-	fields                    fieldFilter
-	created, closed           string
-	createdRange, closedRange dateRange
-}
-
-func filterFlags(fl *flag.FlagSet, d *db) *filter {
-	f := &filter{}
-	fl.StringVar(&f.typ, "t", "", choices("only this type", strings.Join(d.types, ", ")))
-	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
-	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
-	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priorityValues()))
-	fl.StringVar(&f.q, "q", "", "only tasks whose title or description contains this text, ignoring case")
-	fl.Var(&f.fields, "f", "only tasks whose field equals this (Name=value, repeatable: same name is any-of, different names all must match)")
-	fl.StringVar(&f.created, "created", "", "only tasks created in this date range: YYYY-MM-DD, or start..end with either side open")
-	fl.StringVar(&f.closed, "closed", "", "only tasks closed in this date range (tasks with no Closed date are excluded)")
-	return f
-}
-
-// check rejects values that could only match nothing: a typo deserves an
-// error, not an empty list.
-func (f *filter) check(d *db) error {
-	var parentErr, createdErr, closedErr error
-	if f.parent != "" {
-		_, parentErr = d.task(f.parent)
-	}
-	f.createdRange, createdErr = parseRange("-created", f.created)
-	f.closedRange, closedErr = parseRange("-closed", f.closed)
-	return errors.Join(oneOf("type", f.typ, d.types), d.checkPriority(f.priority), parentErr,
-		d.checkFieldFilter(f.fields), createdErr, closedErr)
-}
-
-func (f *filter) match(t record) bool {
-	return (f.typ == "" || t.typ() == f.typ) &&
-		(f.parent == "" || t.parent() == f.parent) &&
-		(f.priority == "" || t.priority() == f.priority) &&
-		(f.q == "" || containsFold(t.title()+"\n"+t.description(), f.q)) &&
-		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) }) &&
-		f.fields.match(t) &&
-		f.createdRange.has(t, "Created") &&
-		f.closedRange.has(t, "Closed")
-}
-
-// containsFold reports whether s holds substr, ignoring case. Go's
-// strings.ContainsFold isn't a thing, so lowercase both.
-func containsFold(s, substr string) bool {
-	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
-}
-
-// fieldFilter is -f's Name=value list. Values under one name are alternatives
-// (any matches), across names all must match.
-type fieldFilter []field
-
-func (ff *fieldFilter) String() string { return "" }
-func (ff *fieldFilter) Set(v string) error {
-	name, value, _ := strings.Cut(v, "=")
-	*ff = append(*ff, field{name: name, value: value})
-	return nil
-}
-
-// match reports whether t satisfies every field constraint. Repeating one
-// name is any-of (an OR); different names all must match.
-func (ff fieldFilter) match(t record) bool {
-	byName := map[string][]string{}
-	for _, want := range ff {
-		byName[want.name] = append(byName[want.name], want.value)
-	}
-	for name, values := range byName {
-		have := t.all(name)
-		if !slices.ContainsFunc(values, func(v string) bool { return slices.Contains(have, v) }) {
-			return false
-		}
-	}
-	return true
-}
-
-// parseRange turns a "", "date", or "start..end" flag into an inclusive range.
-// The end is stored as the next day, so a whole day matches without a time.
-func parseRange(flag, v string) (r dateRange, err error) {
-	start, end, found := strings.Cut(v, "..")
-	if !found {
-		end = start
-	}
-	day := func(s string, plus int) time.Time {
-		if s == "" {
-			return time.Time{}
-		}
-		at, perr := time.ParseInLocation(time.DateOnly, s, time.Local)
-		if perr != nil {
-			err = fmt.Errorf("%s: want YYYY-MM-DD or start..end, got %q", flag, v)
-		}
-		return at.AddDate(0, 0, plus)
-	}
-	r.from, r.until = day(start, 0), day(end, 1)
-	return r, err
-}
-
-// dateRange is a [from, until) window; zero bounds are open.
-type dateRange struct{ from, until time.Time }
-
-func (r dateRange) open() bool { return r.from.IsZero() && r.until.IsZero() }
-
-// has reports whether t's named date field falls in the range. An open range
-// matches anything; a bounded one excludes a task missing that date.
-func (r dateRange) has(t record, name string) bool {
-	if r.open() {
-		return true
-	}
-	at := recDate(t, name)
-	if at.IsZero() {
-		return false
-	}
-	return (r.from.IsZero() || !at.Before(r.from)) && (r.until.IsZero() || at.Before(r.until))
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {
@@ -454,32 +275,63 @@ func (d *db) ready() []record {
 	return ready
 }
 
-func cmdLink(d *db, args []string, _ io.Writer) error {
-	from, to := args[0], args[2]
-	source, rel, err := parseLink(d, args)
+func cmdAdd(d *db, args []string, out io.Writer) error {
+	fl := newFlags("add")
+	typ := fl.String("t", "", choices("type", strings.Join(d.types, ", ")))
+	prio := fl.String("P", "", choices("priority", d.priorityValues()))
+	var labels listFlag
+	fl.Var(&labels, "l", "label (repeatable)")
+	parent := fl.String("p", "", "parent task's ID")
+	var blockers listFlag
+	fl.Var(&blockers, "b", "ID of a task this one is blocked by (repeatable)")
+	desc := fl.String("d", "", "description")
+	var extra listFlag
+	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
+	title := strings.Join(parseInterspersed(fl, args), " ")
+	if title == "" {
+		return cli.ErrUsage
+	}
+	userFields, err := d.userFields(extra)
 	if err != nil {
 		return err
 	}
-	if from == to {
-		return errors.New("can't link a task to itself")
+	for _, ref := range append(slices.Clone(blockers), *parent) {
+		if _, err := d.task(ref); ref != "" && err != nil {
+			return err
+		}
 	}
-	target, err := d.task(to)
+
+	id, err := freshID(d.has)
 	if err != nil {
 		return err
 	}
-	if slices.Contains(source.all(rel), to) ||
-		rel == "Related" && slices.Contains(target.all(rel), from) {
-		return nil
+	r := record{{"Id", id}, {"Title", title}, {"Status", d.statuses[0]}}
+	for _, f := range []field{{"Type", *typ}, {"Priority", *prio}, {"Parent", *parent}, {"Description", *desc}} {
+		if f.value != "" {
+			r = append(r, f)
+		}
 	}
-
-	if rel == "Parent" {
-		return d.change(from, source.with(rel, to))
+	for _, l := range labels {
+		r = union(r, field{"Label", l})
 	}
-	return d.change(from, source.plus(rel, to))
-}
-
-func cmdMv(d *db, args []string, _ io.Writer) error {
-	return d.move(args[0], args[1], "")
+	for _, f := range userFields {
+		if f.value != "" {
+			r = append(r, f)
+		}
+	}
+	for _, b := range blockers {
+		r = union(r, field{"BlockedBy", b})
+	}
+	if err := d.checkValues(nil, r); err != nil {
+		return err
+	}
+	// A transaction, not a bare insert, so a parent on the wrong level is
+	// refused like it is in link.
+	if err := d.transaction(func(tx *db) error { return tx.insert(r) }); err != nil {
+		return d.explainWrite(err, userFields)
+	}
+	fmt.Fprintln(out, id)
+	return nil
 }
 
 // cmdStart and cmdClose are mv to the status a workflow step means, so an
@@ -493,6 +345,10 @@ func cmdStart(d *db, args []string, _ io.Writer) error {
 
 func cmdClose(d *db, args []string, _ io.Writer) error {
 	return d.move(args[0], d.statuses[d.closed], strings.Join(args[1:], " "))
+}
+
+func cmdMv(d *db, args []string, _ io.Writer) error {
+	return d.move(args[0], args[1], "")
 }
 
 // move warns rather than refuses when starting blocked work: next is
@@ -589,6 +445,60 @@ func cmdNote(d *db, args []string, _ io.Writer) error {
 	return d.change(id, t.plus("Note", newNote(text)))
 }
 
+func cmdLink(d *db, args []string, _ io.Writer) error {
+	from, to := args[0], args[2]
+	source, rel, err := parseLink(d, args)
+	if err != nil {
+		return err
+	}
+	if from == to {
+		return errors.New("can't link a task to itself")
+	}
+	target, err := d.task(to)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(source.all(rel), to) ||
+		rel == "Related" && slices.Contains(target.all(rel), from) {
+		return nil
+	}
+
+	if rel == "Parent" {
+		return d.change(from, source.with(rel, to))
+	}
+	return d.change(from, source.plus(rel, to))
+}
+
+// cmdUnlink doesn't require the target to exist, so it can repair a
+// reference left dangling by a merge.
+func cmdUnlink(d *db, args []string, _ io.Writer) error {
+	from, to := args[0], args[2]
+	owner, rel, err := parseLink(d, args)
+	if err != nil {
+		return err
+	}
+	other := to
+	if target, err := d.task(to); !slices.Contains(owner.all(rel), to) && rel == "Related" && err == nil {
+		owner, other = target, from
+	}
+	if !slices.Contains(owner.all(rel), other) {
+		return fmt.Errorf("%s has no %s link to %s", from, rel, to)
+	}
+	return d.change(owner.id(), owner.without(rel, other))
+}
+
+// parseLink returns the task a link starts from and its relation, whose name
+// can be in any case, with or without hyphens: parent, blocked-by, BlockedBy.
+func parseLink(d *db, args []string) (source record, rel string, err error) {
+	name := strings.ReplaceAll(args[1], "-", "")
+	i := slices.IndexFunc(relationFields, func(f string) bool { return strings.EqualFold(f, name) })
+	if i < 0 {
+		return nil, "", fmt.Errorf("unknown relation %q (parent, blocked-by, related)", args[1])
+	}
+	source, err = d.task(args[0])
+	return source, relationFields[i], err
+}
+
 // cmdRm leaves children in place, parentless, unless -r asks for the whole
 // subtree; that path lists what goes and asks first.
 func cmdRm(d *db, args []string, out io.Writer) error {
@@ -637,36 +547,6 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	}
 
 	return d.apply(d.removeSteps(doomed), out)
-}
-
-// cmdUnlink doesn't require the target to exist, so it can repair a
-// reference left dangling by a merge.
-func cmdUnlink(d *db, args []string, _ io.Writer) error {
-	from, to := args[0], args[2]
-	owner, rel, err := parseLink(d, args)
-	if err != nil {
-		return err
-	}
-	other := to
-	if target, err := d.task(to); !slices.Contains(owner.all(rel), to) && rel == "Related" && err == nil {
-		owner, other = target, from
-	}
-	if !slices.Contains(owner.all(rel), other) {
-		return fmt.Errorf("%s has no %s link to %s", from, rel, to)
-	}
-	return d.change(owner.id(), owner.without(rel, other))
-}
-
-// parseLink returns the task a link starts from and its relation, whose name
-// can be in any case, with or without hyphens: parent, blocked-by, BlockedBy.
-func parseLink(d *db, args []string) (source record, rel string, err error) {
-	name := strings.ReplaceAll(args[1], "-", "")
-	i := slices.IndexFunc(relationFields, func(f string) bool { return strings.EqualFold(f, name) })
-	if i < 0 {
-		return nil, "", fmt.Errorf("unknown relation %q (parent, blocked-by, related)", args[1])
-	}
-	source, err = d.task(args[0])
-	return source, relationFields[i], err
 }
 
 func printList(out io.Writer, tasks []record, raw bool) error {

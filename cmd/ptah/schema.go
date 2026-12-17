@@ -22,19 +22,6 @@ type schema struct {
 	fields   []string       // every field the descriptor names, in order
 }
 
-// readTasks returns the Task descriptor and records in one recsel call.
-func readTasks(path string) (desc record, tasks []record, err error) {
-	out, err := tool("recsel", "-d", "-t", recType, path)
-	if err != nil {
-		return nil, nil, err
-	}
-	recs := parseRecords(out)
-	if len(recs) == 0 || recs[0].get("%rec") == "" {
-		return nil, nil, fmt.Errorf("%s: no %%rec: %s descriptor", path, recType)
-	}
-	return recs[0], recs[1:], nil
-}
-
 func readSchema(desc record) (schema, error) {
 	if def := typeOf(desc, "Id"); def != idType {
 		return schema{}, fmt.Errorf("%%type: Id must stay %s, not %q: ptah draws new IDs from that set, and quotes IDs safely only because nothing else matches it", idType, def)

@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -19,6 +22,84 @@ const (
 	markSplit  = "=======\n"
 	markTheirs = ">>>>>>> theirs (ptah)\n"
 )
+
+// resolveMerge merges tasks.rec by record if git left it conflicted. It does
+// nothing once ptah's own markers replace git's: git keeps the stages until the
+// file is added, and merging from them again would discard every edit since,
+// hand resolutions included.
+func resolveMerge(path string, out io.Writer) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !hasGitMarkers(string(data)) {
+		return nil
+	}
+	stages, merging, err := mergeStages(filepath.Dir(path))
+	if err != nil || !merging {
+		return err
+	}
+	var files [3]recFile
+	for i, s := range stages {
+		if files[i], err = parseRecFile(s); err != nil {
+			return err
+		}
+	}
+	res, err := merge3(files[0], files[1], files[2])
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, []byte(res.text), 0o644); err != nil {
+		return err
+	}
+	printLines(out, res.renamed)
+	if len(res.conflicts) > 0 {
+		return fmt.Errorf("merged by record; resolve these by hand, then run ptah fix again:\n  %s",
+			strings.Join(res.conflicts, "\n  "))
+	}
+	fmt.Fprintln(out, "merged tasks.rec by record")
+	return nil
+}
+
+// mergeStages reads git's three index stages for tasks.rec. ok is false when
+// no merge is in progress for it, or there is no git at all.
+func mergeStages(dir string) (stages [3]string, ok bool, err error) {
+	unmerged, err := tool("git", "-C", dir, "ls-files", "-u", "--", dbFile)
+	if err != nil || unmerged == "" {
+		return stages, false, nil //nolint:nilerr // no git, or not a git repo, means no merge to resolve
+	}
+	for i := range stages {
+		stages[i], err = tool("git", "-C", dir, "show", fmt.Sprintf(":%d:./%s", i+1, dbFile))
+		// Stage 1 is missing when both branches added the file: empty base.
+		if err != nil && i > 0 {
+			return stages, false, err
+		}
+	}
+	return stages, true, nil
+}
+
+// hasGitMarkers tells git's conflict markers from ptah's.
+func hasGitMarkers(s string) bool {
+	for line := range strings.Lines(s) {
+		if strings.HasPrefix(line, "<<<<<<<") && line != markOurs {
+			return true
+		}
+	}
+	return false
+}
+
+// conflictMarkers returns the line numbers of conflict-start markers.
+func conflictMarkers(s string) []string {
+	var lines []string
+	n := 0
+	for line := range strings.Lines(s) {
+		n++
+		if strings.HasPrefix(line, "<<<<<<<") {
+			lines = append(lines, fmt.Sprint(n))
+		}
+	}
+	return lines
+}
 
 type recFile struct {
 	header string // leading comment block

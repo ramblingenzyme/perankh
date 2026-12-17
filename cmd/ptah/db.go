@@ -31,28 +31,6 @@ const (
 	idLen   = 4
 )
 
-var (
-	idType     = fmt.Sprintf("regexp /^[%s]{%d}$/", idClass, idLen)
-	idAlphabet = expandClass(idClass)
-)
-
-// expandClass lists the characters a regexp bracket class of single
-// characters and a-z ranges admits.
-func expandClass(class string) string {
-	var b []byte
-	for i := 0; i < len(class); i++ {
-		if i+2 < len(class) && class[i+1] == '-' {
-			for c := class[i]; c <= class[i+2]; c++ {
-				b = append(b, c)
-			}
-			i += 2
-		} else {
-			b = append(b, class[i])
-		}
-	}
-	return string(b)
-}
-
 type db struct {
 	path  string
 	tasks []record
@@ -97,6 +75,19 @@ func loadDB(path string) (*db, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return newDB(path, tasks, s), nil
+}
+
+// readTasks returns the Task descriptor and records in one recsel call.
+func readTasks(path string) (desc record, tasks []record, err error) {
+	out, err := tool("recsel", "-d", "-t", recType, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	recs := parseRecords(out)
+	if len(recs) == 0 || recs[0].get("%rec") == "" {
+		return nil, nil, fmt.Errorf("%s: no %%rec: %s descriptor", path, recType)
+	}
+	return recs[0], recs[1:], nil
 }
 
 // lockDB takes the write lock, waiting for any other ptah to finish. It locks
@@ -216,6 +207,21 @@ func (d *db) insert(r record) error {
 	return err
 }
 
+// change turns task id into next under the rules every task write follows:
+// enum values the schema accepts, Closed in step with Status, and a
+// minimal-diff replace inside a transaction. The caller holds lockDB.
+func (d *db) change(id string, next record) error {
+	prev, err := d.task(id)
+	if err != nil {
+		return err
+	}
+	if err := d.checkValues(prev, next); err != nil {
+		return err
+	}
+	next = d.stampClosed(prev, next)
+	return d.transaction(func(tx *db) error { return tx.replace(id, next) })
+}
+
 // transaction runs fn against a copy of the database and swaps it in only
 // if the result passes recfix and adds no relation problems, so a change of
 // several recutils calls lands whole or not at all. The caller holds lockDB.
@@ -271,29 +277,6 @@ func restoreComments(was, now string) string {
 	return now[1:]
 }
 
-// change turns task id into next under the rules every task write follows:
-// enum values the schema accepts, Closed in step with Status, and a
-// minimal-diff replace inside a transaction. The caller holds lockDB.
-func (d *db) change(id string, next record) error {
-	prev, err := d.task(id)
-	if err != nil {
-		return err
-	}
-	if err := d.checkValues(prev, next); err != nil {
-		return err
-	}
-	next = d.stampClosed(prev, next)
-	return d.transaction(func(tx *db) error { return tx.replace(id, next) })
-}
-
-// set runs recset on one task. id must belong to an existing task: the
-// schema's Id type, which readSchema holds to idType, is what makes it safe
-// to splice into the expression.
-func (d *db) set(id string, args ...string) error {
-	_, err := d.rec("recset", slices.Concat([]string{"--verbose", "-e", "Id = '" + id + "'"}, args)...)
-	return err
-}
-
 // replace turns a task into r, touching only the values that differ so the
 // diff shows only what changed: a value at the same position under the same
 // name is set where it sits, extra values are deleted, new ones appended.
@@ -323,6 +306,36 @@ func (d *db) replace(id string, r record) error {
 		}
 	}
 	return nil
+}
+
+// set runs recset on one task. id must belong to an existing task: the
+// schema's Id type, which readSchema holds to idType, is what makes it safe
+// to splice into the expression.
+func (d *db) set(id string, args ...string) error {
+	_, err := d.rec("recset", slices.Concat([]string{"--verbose", "-e", "Id = '" + id + "'"}, args)...)
+	return err
+}
+
+var (
+	idType     = fmt.Sprintf("regexp /^[%s]{%d}$/", idClass, idLen)
+	idAlphabet = expandClass(idClass)
+)
+
+// expandClass lists the characters a regexp bracket class of single
+// characters and a-z ranges admits.
+func expandClass(class string) string {
+	var b []byte
+	for i := 0; i < len(class); i++ {
+		if i+2 < len(class) && class[i+1] == '-' {
+			for c := class[i]; c <= class[i+2]; c++ {
+				b = append(b, c)
+			}
+			i += 2
+		} else {
+			b = append(b, class[i])
+		}
+	}
+	return string(b)
 }
 
 // freshID draws random IDs until one isn't taken. Ten misses in a row means

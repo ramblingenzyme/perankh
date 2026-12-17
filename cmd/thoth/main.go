@@ -100,7 +100,7 @@ func cmdRelease(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelog()))
+	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelogPath()))
 	tag := vStyle("v", version)
 	fmt.Fprintf(out, "now tag it and publish:\n"+
 		"  git tag %s && git push --tags\n"+

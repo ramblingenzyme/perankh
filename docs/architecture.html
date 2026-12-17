@@ -92,7 +92,7 @@ three-way merge, and views.</p>
 <figure>
 <svg viewBox="0 0 760 330" role="img" aria-labelledby="dia-title dia-desc" width="100%">
   <title id="dia-title">ptah's layers</title>
-  <desc id="dia-desc">Commands in main.go and their own files call into the db layer in rec.go.
+  <desc id="dia-desc">Commands in main.go and their own files call into the db layer in db.go.
   The db layer uses schema, record, graph and check, and runs the recutils tools against
   tasks.rec. fix and merge read git's merge stages directly.</desc>
   <defs>
@@ -104,10 +104,10 @@ three-way merge, and views.</p>
   <rect class="box-strong" x="20" y="16" width="720" height="62" rx="8"/>
   <text class="label" x="36" y="40">Commands</text>
   <text class="sub" x="36" y="58">main.go table · add ls show next start close mv set note … · edit.go · fix.go</text>
-  <text class="sub" x="36" y="72">views: board.go · graphview.go (tree, graph) · agent.go (prime, onboard)</text>
+  <text class="sub" x="36" y="72">views: board.go · tree.go · dot.go (graph) · agent.go (prime, onboard)</text>
 
   <rect class="box-strong" x="20" y="118" width="440" height="62" rx="8"/>
-  <text class="label" x="36" y="142">db (rec.go)</text>
+  <text class="label" x="36" y="142">db (db.go)</text>
   <text class="sub" x="36" y="162">find · lock · load · transaction · steps · replace</text>
 
   <rect class="box" x="490" y="118" width="250" height="62" rx="8"/>
@@ -146,17 +146,19 @@ file directly.</figcaption>
 <thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
 <tbody>
 <tr><td><code>main.go</code></td><td>The command table, dispatch, and the small commands: <code>init add ls show next start close mv set note link unlink rm</code>. <code>start</code> and <code>close</code> are <code>mv</code> to the status that workflow step means, through the same <code>move</code>. Shared flag and table helpers.</td><td><code>commands</code>, <code>run</code></td></tr>
-<tr><td><code>rec.go</code></td><td>The <code>db</code> type: finding, locking and loading <code>tasks.rec</code>; the transaction; <code>change</code> and its field-level <code>replace</code>; steps; ID generation; the recutils runner.</td><td><code>openDB</code>, <code>transaction</code></td></tr>
-<tr><td><code>schema.go</code></td><td>Reading the <code>%rec: Task</code> descriptor into a <code>schema</code>: statuses and the closed cut point, types, priorities, levels, declared fields and every enum. Status ranking, enum checks, <code>-f</code> parsing and the <code>Closed</code> stamp.</td><td><code>readTasks</code>, <code>readSchema</code></td></tr>
+<tr><td><code>filter.go</code></td><td>The task selection <code>ls</code> and <code>board</code> share: its flags, their checks, and matching a task against them.</td><td><code>filter</code>, <code>filterFlags</code></td></tr>
+<tr><td><code>db.go</code></td><td>The <code>db</code> type: finding, locking and loading <code>tasks.rec</code>, and reading its descriptor and records; the transaction; <code>change</code> and its field-level <code>replace</code>; steps; ID generation; the recutils runner.</td><td><code>openDB</code>, <code>change</code>, <code>transaction</code></td></tr>
+<tr><td><code>schema.go</code></td><td>Reading the <code>%rec: Task</code> descriptor into a <code>schema</code>: statuses and the closed cut point, types, priorities, levels, declared fields and every enum. Status ranking, enum checks, <code>-f</code> parsing and the <code>Closed</code> stamp.</td><td><code>readSchema</code></td></tr>
 <tr><td><code>record.go</code></td><td><code>record</code>, an ordered list of fields; parsing recsel output; accessors for the fields ptah gives meaning to, and <code>ownFields</code>, which keeps <code>-f</code> off them; date formats.</td><td><code>record</code>, <code>parseRecords</code></td></tr>
 <tr><td><code>graph.go</code></td><td>The relation index: tasks by ID, and incoming links by relation, so reverse questions (children, what a task blocks) are lookups.</td><td><code>newGraph</code></td></tr>
 <tr><td><code>check.go</code></td><td>Rules recutils can't check: dangling links, cycles, level breaks, a <code>Closed</code> date on an open task.</td><td><code>violations</code></td></tr>
 <tr><td><code>edit.go</code></td><td><code>ptah edit</code>: the editor loop, the guide each session ends with (built from the schema, like git's commit template), the save that rechecks for concurrent changes, the no-terminal guard.</td><td><code>cmdEdit</code>, <code>saveEdit</code></td></tr>
-<tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge, dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
-<tr><td><code>merge.go</code></td><td>The three-way merge by task and field, from git's index stages.</td><td><code>merge3</code></td></tr>
+<tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge (through <code>merge.go</code>), dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
+<tr><td><code>merge.go</code></td><td>Merging a conflicted <code>tasks.rec</code>: reading git's index stages, telling git's conflict markers from ptah's, and the three-way merge by task and field.</td><td><code>resolveMerge</code>, <code>merge3</code></td></tr>
 <tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
-<tr><td><code>graphview.go</code></td><td><code>ptah tree</code> (goals and what they need, as text) and <code>ptah graph</code> (graphviz DOT).</td><td><code>cmdTree</code>, <code>cmdGraph</code></td></tr>
-<tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>graphview.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
+<tr><td><code>tree.go</code></td><td><code>ptah tree</code>: goals and what they need, as text, drawn by <code>treePrinter</code>; which tasks a view shows.</td><td><code>cmdTree</code>, <code>treePrinter</code></td></tr>
+<tr><td><code>dot.go</code></td><td><code>ptah graph</code>: the task graph as graphviz DOT, nesting from <code>treePrinter</code>, blockers as arrows.</td><td><code>cmdGraph</code></td></tr>
+<tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>tree.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
 <tr><td><code>template.rec</code></td><td>The schema <code>ptah init</code> writes, embedded into the binary.</td><td></td></tr>
 <tr><td><code>ptah_test.go</code></td><td>End-to-end tests against the built binary.</td><td><code>TestMain</code></td></tr>
 </tbody>
@@ -329,7 +331,7 @@ minus anything the task itself is part of), <code>visible</code> (open tasks, pl
 still holding open work beneath them). <code>ls</code>, <code>show</code> and
 <code>next</code> also print raw records with <code>-rec</code>, for scripts.</p>
 <p>The selection <code>ls</code> and <code>board</code> share is a <code>filter</code>
-(<code>main.go</code>): type, labels, parent, priority, a case-insensitive text search
+(<code>filter.go</code>): type, labels, parent, priority, a case-insensitive text search
 (<code>-q</code>) over title and description, an equality match on any field the project adds
 (<code>-f</code> Name=value, any-of when a name repeats, all-of across names), and
 <code>Created</code>/<code>Closed</code> date ranges (<code>-created</code>/<code>-closed</code>
@@ -450,7 +452,8 @@ CHANGELOG.md</code></pre>
 <tbody>
 <tr><td><code>main.go</code></td><td>The command table, run by <code>internal/cli</code>, and <code>add ls release [-n] notes check</code>, and <code>page</code>, which shows <code>release -n</code>'s preview through <code>$PAGER</code> when stdout is a terminal.</td><td><code>tool</code></td></tr>
 <tr><td><code>changes.go</code></td><td>The <code>project</code>: finding <code>changes/</code> at the repository root (walking up to <code>.git</code>, so another tool's <code>changes/</code> deeper down is left alone), reading <code>changes/categories</code> (Keep a Changelog's six when it's missing), loading each change's bump and text, and writing new ones.</td><td><code>openProject</code>, <code>load</code></td></tr>
-<tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, <code>notes</code>: print a released section's body for <code>gh release create</code>, and <code>release</code>: <code>plan</code> refuses whatever <code>check</code> reports and resolves the version, then <code>release</code> renders the section, inserts it above the newest, extends a Keep a Changelog link definition when one is derivable, and deletes the change files; <code>release -n</code> runs the same <code>plan</code> and only prints the section and the new definition.</td><td><code>parseChangelog</code>, <code>plan</code>, <code>release</code></td></tr>
+<tr><td><code>changelog.go</code></td><td>Parsing <code>CHANGELOG.md</code> into release headings and their lines, deriving the next link definition, and <code>notes</code>: print a released section's body for <code>gh release create</code>.</td><td><code>parseChangelog</code>, <code>notes</code></td></tr>
+<tr><td><code>release.go</code></td><td><code>thoth release</code>: <code>plan</code> refuses whatever <code>check</code> reports and resolves the version, then <code>release</code> renders the section, inserts it above the newest, extends a Keep a Changelog link definition when one is derivable, and deletes the change files; <code>release -n</code> runs the same <code>plan</code> and only prints the section and the new definition.</td><td><code>plan</code>, <code>release</code></td></tr>
 <tr><td><code>version.go</code></td><td>Version arithmetic: the largest pending bump, the next version (Cargo-style before 1.0), and ordering.</td><td><code>nextVersion</code></td></tr>
 <tr><td><code>check.go</code></td><td><code>thoth check</code>: missing or unknown bumps, entries that would render badly, a hand-kept Unreleased section, a <code>##</code> heading that isn't a version, repeated or misordered versions. The one copy of these rules: <code>release</code> runs it too.</td><td><code>check</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>thoth prime</code> and <code>thoth onboard</code>: the only text written for agents.</td><td><code>cmdPrime</code></td></tr>
@@ -488,7 +491,7 @@ is a small tool for working with files and a command line.</p>
 <tbody>
 <tr><td><code>cli</code></td><td>Runs a flagless command table: dispatch, the usage a bare run prints, and <code>-h</code> as the first argument. <code>Tool</code> and <code>Command</code> are the whole interface. Commands parse their own flags (thoth's <code>release -n</code>) because the framework deliberately has none.</td><td>ra, thoth</td></tr>
 <tr><td><code>frontmatter</code></td><td>Reads the <code>key: value</code> lines of a markdown file's leading <code>---</code> block, quotes stripped, scanning rather than parsing YAML.</td><td>ra, thoth</td></tr>
-<tr><td><code>files</code></td><td><code>Write</code> replaces a file by writing a temporary in its directory and renaming it into place, so a reader never sees a half-written file, and <code>Display</code> prints a path relative to the working directory. (ptah's atomic write is its own, in <code>rec.go</code>'s transaction.)</td><td>ra, thoth</td></tr>
+<tr><td><code>files</code></td><td><code>Write</code> replaces a file by writing a temporary in its directory and renaming it into place, so a reader never sees a half-written file, and <code>Display</code> prints a path relative to the working directory. <code>Edit</code> is <code>Write</code> for content that takes several steps, which is how <code>db.go</code>'s transaction swaps in its checked copy.</td><td>ptah, ra, thoth</td></tr>
 <tr><td><code>e2e</code></td><td>The end-to-end harness: <code>Main</code> builds the binary once, and <code>Run</code>/<code>MustRun</code>/<code>Write</code>/<code>Git</code> drive it in a temporary project. Every tool's tests share it.</td><td>all three tests</td></tr>
 </tbody>
 </table>
