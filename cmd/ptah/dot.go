@@ -6,8 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-
-	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 // cmdGraph prints the task graph as graphviz DOT, for dot -Tsvg. Blockers
@@ -17,9 +15,8 @@ import (
 func cmdGraph(d *db, args []string, out io.Writer) error {
 	fl := newFlags("graph")
 	all := fl.Bool("a", false, "include closed tasks")
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return cli.ErrUsage
+	if err := parseFlags(fl, args); err != nil {
+		return err
 	}
 	shown := d.visible(*all)
 	tp := d.newTreePrinter(out, shown)

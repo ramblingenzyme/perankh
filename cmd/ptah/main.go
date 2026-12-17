@@ -144,6 +144,16 @@ func flagless(name string, lo, hi int, run command) command {
 	}
 }
 
+// parseFlags parses args into fl, refusing any positional argument: these
+// commands take flags only.
+func parseFlags(fl *flag.FlagSet, args []string) error {
+	fl.Parse(args)
+	if fl.NArg() > 0 {
+		return cli.ErrUsage
+	}
+	return nil
+}
+
 // choices appends what the schema accepts to a flag's description, so -h
 // shows this project's values.
 func choices(desc, values string) string {
@@ -166,9 +176,8 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 	status := fl.String("s", "", choices("only this status", strings.Join(d.statuses, ", "))+", closed or not")
 	f := filterFlags(fl, d)
 	raw := fl.Bool("rec", false, "print raw recutils records")
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return cli.ErrUsage
+	if err := parseFlags(fl, args); err != nil {
+		return err
 	}
 	if err := errors.Join(oneOf("status", *status, d.statuses), f.check(d)); err != nil {
 		return err
@@ -252,9 +261,8 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 func cmdNext(d *db, args []string, out io.Writer) error {
 	fl := newFlags("next")
 	raw := fl.Bool("rec", false, "print raw recutils records")
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return cli.ErrUsage
+	if err := parseFlags(fl, args); err != nil {
+		return err
 	}
 	return printList(out, d.ready(), *raw)
 }

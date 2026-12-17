@@ -7,8 +7,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-
-	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 // cmdFix reports every problem in tasks.rec. With -write it repairs what has
@@ -18,9 +16,8 @@ import (
 func cmdFix(_ *db, args []string, out io.Writer) error {
 	fl := newFlags("fix")
 	write := fl.Bool("write", false, "repair what can be repaired")
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return cli.ErrUsage
+	if err := parseFlags(fl, args); err != nil {
+		return err
 	}
 	path, err := findDB()
 	if err != nil {

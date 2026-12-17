@@ -11,8 +11,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
-
-	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
 const (
@@ -25,9 +23,8 @@ func cmdBoard(d *db, args []string, out io.Writer) error {
 	all := fl.Bool("a", false, fmt.Sprintf("show every closed task, not just the latest %d", closedShown))
 	width := fl.Int("w", 0, "board width (default: terminal width)")
 	f := filterFlags(fl, d)
-	fl.Parse(args)
-	if fl.NArg() > 0 {
-		return cli.ErrUsage
+	if err := parseFlags(fl, args); err != nil {
+		return err
 	}
 	if err := f.check(d); err != nil {
 		return err
