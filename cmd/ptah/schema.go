@@ -36,6 +36,9 @@ func readTasks(path string) (desc record, tasks []record, err error) {
 }
 
 func readSchema(desc record) (schema, error) {
+	if def := typeOf(desc, "Id"); def != idType {
+		return schema{}, fmt.Errorf("%%type: Id must stay %s, not %q: ptah draws new IDs from that set, and quotes IDs safely only because nothing else matches it", idType, def)
+	}
 	s := schema{desc: desc}
 	var err error
 	if s.statuses, err = enumValues(desc, "Status"); err != nil {
@@ -278,8 +281,8 @@ func (s schema) userFields(args []string) ([]field, error) {
 		switch {
 		case !ok:
 			errs = append(errs, fmt.Errorf("-f %q: want Name=value", a))
-		case ownFields[name] != "":
-			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", name, ownFields[name]))
+		case ownFields[name].set != "":
+			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", name, ownFields[name].set))
 		case !slices.Contains(s.fields, name):
 			errs = append(errs, fmt.Errorf("-f %s: not in the schema (fields -f can set: %s); declare it in tasks.rec first, e.g. %%type: %s line",
 				name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), name))
@@ -294,19 +297,7 @@ func (s schema) userFields(args []string) ([]field, error) {
 
 // userFieldNames are the declared fields ptah only round-trips.
 func (s schema) userFieldNames() []string {
-	return where(s.fields, func(n string) bool { return ownFields[n] == "" })
-}
-
-// ownFilter names the ls/board flag that selects an own field, so -f on one
-// says where to look instead. It parallels ownFields, whose hints are for
-// set (writes); here a filter has a dedicated flag.
-var ownFilter = map[string]string{
-	"Id":    "IDs are positional on show, mv and rm",
-	"Title": "use -q", "Description": "use -q", "Note": "use -q",
-	"Status": "use -s", "Type": "use -t", "Priority": "use -P",
-	"Label": "use -l", "Parent": "use -p",
-	"Created": "use -created", "Closed": "use -closed",
-	"BlockedBy": "ptah next already skips blocked tasks", "Related": "ptah has no filter for it",
+	return where(s.fields, func(n string) bool { return ownFields[n].set == "" })
 }
 
 // checkFieldFilter rejects an -f that could only match nothing: malformed,
@@ -319,8 +310,8 @@ func (s schema) checkFieldFilter(ff fieldFilter) error {
 		switch {
 		case f.value == "":
 			errs = append(errs, fmt.Errorf("-f %q: want Name=value", f.name))
-		case ownFilter[f.name] != "":
-			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", f.name, ownFilter[f.name]))
+		case ownFields[f.name].filter != "":
+			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", f.name, ownFields[f.name].filter))
 		case !slices.Contains(s.fields, f.name):
 			errs = append(errs, fmt.Errorf("-f %s: not a field you can filter (filterable: %s); declare it in tasks.rec first, e.g. %%type: %s line",
 				f.name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), f.name))

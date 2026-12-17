@@ -18,12 +18,12 @@ func (s schema) violations(tasks []record) []string {
 		id := t.id()
 		for _, rel := range relationFields {
 			for _, ref := range t.all(rel) {
-				if _, ok := g.byID[ref]; !ok {
+				if g.dangling(ref) {
 					vs = append(vs, fmt.Sprintf("%s: %s %s: no such task", id, rel, ref))
 				}
 			}
 		}
-		if t.closed() != "" && !s.isClosed(t.status()) {
+		if s.closedButOpen(t) {
 			vs = append(vs, fmt.Sprintf("%s: %s, but has a Closed date", id, t.status()))
 		}
 		if p, ok := g.byID[t.parent()]; ok && !s.canParent(p.typ(), t.typ()) {
@@ -35,6 +35,17 @@ func (s schema) violations(tasks []record) []string {
 		vs = append(vs, cycles(g, tasks, rel)...)
 	}
 	return vs
+}
+
+// dangling and closedButOpen are the problems fix -write repairs, so fix
+// finds them through these rather than its own copy of the condition.
+func (g graph) dangling(ref string) bool {
+	_, ok := g.byID[ref]
+	return !ok
+}
+
+func (s schema) closedButOpen(t record) bool {
+	return t.closed() != "" && !s.isClosed(t.status())
 }
 
 // canParent leaves types without a %ptah_level, and untyped tasks, free to

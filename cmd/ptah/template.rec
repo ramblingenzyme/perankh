@@ -8,6 +8,7 @@
 # %ptah_level: one line per hierarchy level, top first. A parent's type
 # must be on a higher level than its child's; types not listed nest
 # anywhere.
+# Id: leave its %type as is; ptah generates IDs to match it.
 
 %rec: Task
 %key: Id

@@ -23,11 +23,35 @@ const (
 	dbFile  = "tasks.rec"
 	recType = "Task"
 
-	// Lookalikes (0/o, 1/l/i) are left out so IDs survive being read aloud.
-	// Must match the Id regexp in template.rec.
-	idAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	idLen      = 4
+	// idClass is the one definition of what an ID may contain: freshID draws
+	// from it, and readSchema holds the schema's Id type to it, which is what
+	// keeps a quote out of any ID set splices. Lookalikes (0/o, 1/l/i) are
+	// left out so IDs survive being read aloud.
+	idClass = "a-hjkmnp-z2-9"
+	idLen   = 4
 )
+
+var (
+	idType     = fmt.Sprintf("regexp /^[%s]{%d}$/", idClass, idLen)
+	idAlphabet = expandClass(idClass)
+)
+
+// expandClass lists the characters a regexp bracket class of single
+// characters and a-z ranges admits.
+func expandClass(class string) string {
+	var b []byte
+	for i := 0; i < len(class); i++ {
+		if i+2 < len(class) && class[i+1] == '-' {
+			for c := class[i]; c <= class[i+2]; c++ {
+				b = append(b, c)
+			}
+			i += 2
+		} else {
+			b = append(b, class[i])
+		}
+	}
+	return string(b)
+}
 
 type db struct {
 	path  string
@@ -263,7 +287,8 @@ func (d *db) change(id string, next record) error {
 }
 
 // set runs recset on one task. id must belong to an existing task: the
-// schema's Id regexp is what makes it safe to splice into the expression.
+// schema's Id type, which readSchema holds to idType, is what makes it safe
+// to splice into the expression.
 func (d *db) set(id string, args ...string) error {
 	_, err := d.rec("recset", slices.Concat([]string{"--verbose", "-e", "Id = '" + id + "'"}, args)...)
 	return err

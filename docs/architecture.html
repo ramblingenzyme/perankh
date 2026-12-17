@@ -265,7 +265,8 @@ one-line diff, so <code>tasks.rec</code> diffs in review show what changed and n
 </ul>
 <p class="note">Splicing an ID into a recutils expression (<code>Id = 'k7m2'</code>) is safe
 only because every spliced ID belongs to an existing task, and the schema's Id regexp, enforced
-by recfix on every read, admits no quotes.</p>
+by recfix on every read, admits no quotes. <code>readSchema</code> refuses any Id type other
+than the one built from <code>idClass</code>, the same set <code>freshID</code> draws from.</p>
 
 <h2 id="integrity">6. Integrity, in three layers</h2>
 <table>
@@ -378,7 +379,7 @@ its arguments with <code>newFlags</code>, or wrap it in <code>flagless</code> if
 <code>-h</code> works; do multi-call writes in one <code>transaction</code>; return
 <code>errUsage</code> for bad arguments. It goes in <code>main.go</code> unless it is its own concern.</li>
 <li><strong>A new field with meaning:</strong> an accessor in <code>record.go</code> and an
-<code>ownFields</code> entry naming how to set it; if
+<code>ownFields</code> entry naming how to set it and which filter flag selects it; if
 schema-driven, read it in <code>readSchema</code> the way <code>Priority</code> is, and
 degrade when a file's descriptor lacks it.</li>
 <li><strong>A new relation:</strong> <code>relationFields</code>, then every place that

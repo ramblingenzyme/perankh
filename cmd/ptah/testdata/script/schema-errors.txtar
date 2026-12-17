@@ -3,6 +3,16 @@
 ptah init
 cp tasks.rec clean.rec
 
+exec sed 's/^%type: Id regexp .*$/%type: Id line/' clean.rec
+cp stdout tasks.rec
+! ptah ls
+stderr '%type: Id must stay regexp /\^\[a-hjkmnp-z2-9\]\{4\}\$/, not "line"'
+
+exec sed '/^%type: Id /d' clean.rec
+cp stdout tasks.rec
+! ptah add x
+stderr '%type: Id must stay .*, not ""'
+
 exec sed 's/^%ptah_closed: Done$/%ptah_closed: Finished/' clean.rec
 cp stdout tasks.rec
 ! ptah ls

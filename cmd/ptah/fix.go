@@ -76,7 +76,7 @@ func cmdFix(_ *db, args []string, out io.Writer) error {
 		printPreview(out, preview)
 		return err
 	}
-	dangling := d.unlinkSteps(func(id string) bool { return !d.has(id) })
+	dangling := d.unlinkSteps(d.dangling)
 	if err := repair(d, append(dangling, d.unclosedSteps()...)); err != nil {
 		return err
 	}
@@ -117,7 +117,8 @@ func printPreview(out io.Writer, steps []step) {
 func (d *db) unclosedSteps() []step {
 	var steps []step
 	for _, t := range d.tasks {
-		if id := t.id(); t.closed() != "" && !d.isClosed(t.status()) {
+		if d.closedButOpen(t) {
+			id := t.id()
 			steps = append(steps, step{
 				fmt.Sprintf("clear Closed on %s (%s)", id, t.status()),
 				func(tx *db) error { return tx.set(id, "-f", "Closed", "-d") },
