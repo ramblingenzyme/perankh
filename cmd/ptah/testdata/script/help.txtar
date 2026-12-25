@@ -80,10 +80,10 @@ stderr '\Ausage: ptah add \[flags\] title\nadd a task, print its ID\n'
 cd ..
 
 ptah start -h
-stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. InProgress\n'
+stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. Doing\n'
 cd project
 ptah start -h
-stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. InProgress\n'
+stderr '\Ausage: ptah start <id>\nmark a task started, e\.g\. Doing\n'
 cd ..
 
 ptah close -h

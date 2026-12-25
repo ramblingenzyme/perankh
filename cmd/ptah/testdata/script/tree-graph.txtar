@@ -45,8 +45,8 @@ $bug  ToDo  Bug         └─ needs  api down  ← ready
 Standalone:
 $lone  ToDo           lone
 -- shared --
-$goal  InProgress  P1  goal
-$a  ToDo            ├─ needs  a
-$base  ToDo            │  └─ needs  base  ← ready
-$b  ToDo            └─ needs  b
-$base                     └─ needs  base (above)
+$goal  Doing  P1  goal
+$a  ToDo       ├─ needs  a
+$base  ToDo       │  └─ needs  base  ← ready
+$b  ToDo       └─ needs  b
+$base                └─ needs  base (above)

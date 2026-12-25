@@ -38,7 +38,7 @@ ptah show $story
 stdout 'zzzz.*\(no such task\)'
 
 # Started work comes first, though story was created earlier.
-ptah mv $waiting InProgress
+ptah mv $waiting Doing
 ptah next
 stdout \A$waiting
 

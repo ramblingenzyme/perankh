@@ -13,7 +13,7 @@ ptah show $blocker
 ! stdout Notes:
 
 # A schema whose only open status is the first has nothing to start.
-exec sed -i 's/ToDo InProgress Done/ToDo Done/' tasks.rec
+exec sed -i 's/ToDo Doing Done/ToDo Done/' tasks.rec
 let y ptah add y
 ! ptah start $y
 stderr 'ptah close <id>'

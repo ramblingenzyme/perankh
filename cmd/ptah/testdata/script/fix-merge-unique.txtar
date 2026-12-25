@@ -11,7 +11,7 @@ exec git checkout -qb theirs
 ptah mv $x WontDo
 exec git commit -qam theirs
 exec git checkout -q main
-ptah mv $x InProgress
+ptah mv $x Doing
 exec git commit -qam ours
 ! exec git merge -q theirs
 ! ptah fix -write

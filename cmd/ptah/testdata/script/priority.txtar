@@ -4,7 +4,7 @@ let plain ptah add plain
 let low ptah add -P P3 low
 let urgent ptah add -P P0 urgent
 let started ptah add started
-ptah mv $started InProgress
+ptah mv $started Doing
 # Started work first whatever its priority, then most urgent, unset last.
 ptah next
 stdout \A$started.*\n$urgent.*\n$low.*\n$plain.*\n\z

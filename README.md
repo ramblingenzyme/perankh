@@ -52,7 +52,7 @@ ptah next                         # what is ready to work on
 ptah tree                         # goals and what they need
 ptah board                        # kanban
 
-ptah start k7m2                   # to InProgress
+ptah start k7m2                   # to Doing
 ptah note k7m2 "stuck on CORS"    # dated note
 ptah close k7m2 "fixed in 3f2a"   # to Done; the note is optional
 ptah set k7m2 -l api "new title"  # change fields; an empty value clears one

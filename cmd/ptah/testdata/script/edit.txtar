@@ -9,8 +9,8 @@ stderr 'ptah set'
 
 # Writes change only the lines that changed, so diffs of tasks.rec stay
 # reviewable.
-ptah mv $x InProgress
-exec sed 's/^Status: ToDo/Status: InProgress/' before
+ptah mv $x Doing
+exec sed 's/^Status: ToDo/Status: Doing/' before
 cmp stdout tasks.rec
 cp tasks.rec before
 env PTAH_EDIT_NO_TTY=1 EDITOR='sh '$WORK/rename.sh
@@ -24,7 +24,7 @@ let y ptah add original
 env EDITOR='sh '$WORK/conflict.sh
 ptah edit $y
 grep 'Title: mine' seen
-grep '# Status: InProgress' seen
+grep '# Status: Doing' seen
 ptah show $y
 stdout \A$y'  reconciled\n'
 
@@ -51,7 +51,7 @@ grep 'Status: ToDo\n#\n# Editing task '$w guide
 grep 'an empty\n# file cancels the edit' guide
 grep '"\+ "' guide
 grep '^#   Id +must stay '$w'$' guide
-grep '^#   Status +ToDo InProgress Done WontDo; required, once$' guide
+grep '^#   Status +ToDo Doing Done WontDo; required, once$' guide
 grep '^#   Priority +P0 P1 P2 P3 P4, most urgent first; once$' guide
 grep '^#   Label +matching /\^\[a-z0-9-\]\+\$/$' guide
 grep '^#   Note +any text$' guide
@@ -65,7 +65,7 @@ if grep -q 'changed while you were editing' "$1"; then
 	cp "$1" seen
 	sed -i 's/^Title: .*/Title: reconciled/' "$1"
 else
-	ptah mv $(sed -n 's/^Id: //p' "$1") InProgress
+	ptah mv $(sed -n 's/^Id: //p' "$1") Doing
 	sed -i 's/^Title: .*/Title: mine/' "$1"
 fi
 -- bare-line.sh --

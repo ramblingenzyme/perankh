@@ -1,14 +1,14 @@
 ptah init
 cp tasks.rec clean.rec
 let started ptah add started
-ptah mv $started InProgress
+ptah mv $started Doing
 ptah note $started tried X
 let goal ptah add -b $started goal
 let unrelated ptah add unrelated
 ptah prime
 # Every command needed to keep the structure in step, the two not to run
 # unasked, and the rule against working through the backlog unasked.
-stdout '(?s)ptah start <id> \(to InProgress\).*# In progress'
+stdout '(?s)ptah start <id> \(to Doing\).*# In progress'
 stdout '(?s)ptah close <id> \[note\] \(to Done\).*# In progress'
 stdout '(?s)ptah mv <id> WontDo.*# In progress'
 stdout '(?s)ptah add.*-b blocker.*# In progress'
@@ -22,7 +22,7 @@ stdout '(?s)Don.t pick up tasks unasked.*# In progress'
 stdout '(?s)# In progress.*started  '$started'.*\n  \d{4}-\d\d-\d\d \d\d:\d\d tried X\n.*# Where current work fits'
 # The goal the started work serves, not the rest of the backlog, and no
 # ready markers nudging toward a queue.
-stdout '(?s)# Where current work fits.*'$goal'  ToDo        goal\n'$started'  InProgress  └─ needs  started\n'
+stdout '(?s)# Where current work fits.*'$goal'  ToDo   goal\n'$started'  Doing  └─ needs  started\n'
 ! stdout $unrelated
 ! stdout '(?s)# Where current work fits.*ready'
 

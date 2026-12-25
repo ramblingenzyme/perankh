@@ -10,13 +10,13 @@ ptah link $other related $blocker
 
 # mv: enum-checked, warns on open blockers but still moves.
 ! ptah mv $story Nope
-ptah mv $story InProgress
+ptah mv $story Doing
 stderr 'still blocked by '$blocker', '$other
 ptah show $story
-stdout 'Status: +InProgress'
+stdout 'Status: +Doing'
 ptah mv $story WontDo
 ! stderr warning
-ptah mv $story InProgress
+ptah mv $story Doing
 
 # The editor first writes an invalid record; once ptah reopens it with the
 # error on top, a valid one.

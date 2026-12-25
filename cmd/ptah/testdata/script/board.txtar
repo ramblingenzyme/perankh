@@ -4,7 +4,7 @@ let todo ptah add -t Bug -l ui fix login
 let doing ptah add -t Task wire up auth
 let blocked ptah add -t Story rate limiting for the public api and the admin console
 ptah link $blocked blocked-by $doing
-ptah mv $doing InProgress
+ptah mv $doing Doing
 let c1 ptah add closed 1
 exec recset -t Task -e Id="$c1" -f Status -s Done tasks.rec
 exec recset -t Task -e Id="$c1" -f Closed -a 'Mon, 01 Jan 2024 09:00:00 +0000' tasks.rec
@@ -38,7 +38,7 @@ stdout $todo
 ! stdout $doing
 
 -- want --
-╭─ ToDo (2) ─────────────╮╭─ InProgress (1) ───────╮╭─ Closed (6) ───────────╮
+╭─ ToDo (2) ─────────────╮╭─ Doing (1) ────────────╮╭─ Closed (6) ───────────╮
 │╭──────────────────────╮││╭──────────────────────╮││╭──────────────────────╮│
 ││ $todo · Bug           ││││ $doing · Task          ││││ $c6 · WontDo        ││
 ││ fix login            ││││ wire up auth         ││││ closed 6             ││

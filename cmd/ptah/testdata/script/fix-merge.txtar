@@ -14,7 +14,7 @@ let theirsNew ptah add theirs new
 exec git commit -qam theirs
 
 exec git checkout -q main
-ptah mv $a InProgress
+ptah mv $a Doing
 exec recset -t Task -e Id="$b" -f Label -a ui tasks.rec
 let oursNew ptah add ours new
 exec git commit -qam ours
@@ -28,7 +28,7 @@ ptah fix -write
 # adds from both sides stay, theirs' delete holds.
 ptah show $a
 stdout 'alpha theirs'
-stdout InProgress
+stdout Doing
 ptah show $b
 stdout 'Labels: +ui, api'
 ptah ls -a

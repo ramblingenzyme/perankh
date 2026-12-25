@@ -172,7 +172,7 @@ schema, and users edit it: ptah reads it at every start rather than hard-coding 
 %type: Id regexp /^[a-hjkmnp-z2-9]{4}$/
 %mandatory: Title Status Created
 %unique: Title Status Type Priority Parent Created Closed Description
-%type: Status enum ToDo InProgress Done WontDo
+%type: Status enum ToDo Doing Done WontDo
 %ptah_closed: Done
 %type: Type enum Epic Story Task Bug Subtask
 %type: Priority range 1 20

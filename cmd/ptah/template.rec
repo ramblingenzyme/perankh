@@ -16,7 +16,7 @@
 %mandatory: Title Status Created
 %unique: Title Status Type Priority Parent Created Closed Description
 %type: Title line
-%type: Status enum ToDo InProgress Done WontDo
+%type: Status enum ToDo Doing Done WontDo
 %ptah_closed: Done
 %type: Type enum Epic Story Task Bug Subtask
 %type: Priority enum P0 P1 P2 P3 P4

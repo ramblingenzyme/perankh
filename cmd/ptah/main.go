@@ -55,7 +55,7 @@ func init() {
 		{Name: "board", Args: "[flags]", Summary: "kanban board; closed statuses share a column", Run: over(readDB, cmdBoard)},
 		{Name: "graph", Args: "[-a]", Summary: "the task graph in graphviz DOT; pipe to dot -Tsvg", Run: over(readDB, cmdGraph)},
 		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
-		{Name: "start", Args: "<id>", Summary: "mark a task started, e.g. InProgress", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
+		{Name: "start", Args: "<id>", Summary: "mark a task started, e.g. Doing", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
 		{Name: "close", Args: "<id> [note]", Summary: "mark a task done, e.g. Done, with optional note", Run: over(writeDB, flagless("close", 1, -1, cmdClose))},
 		{Name: "mv", Args: "<id> <status>", Summary: "set a task's status, e.g. WontDo", Run: over(writeDB, flagless("mv", 2, 2, cmdMv))},
 		{Name: "set", Args: "<id> [flags] [title]", Summary: "change fields; an empty value clears one", Run: over(writeDB, cmdSet)},
