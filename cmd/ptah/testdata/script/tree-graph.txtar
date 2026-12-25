@@ -13,7 +13,7 @@ let lone ptah add lone
 ptah tree
 cmpenv stdout want
 ptah tree -a $epic
-stdout '└─ shipped  '$done' · Done'
+stdout '^'$done'  Done  Story    └─ shipped$'
 
 ptah graph
 cp stdout graph.dot
@@ -30,22 +30,23 @@ ptah init
 let base ptah add base
 let a ptah add -b $base a
 let b ptah add -b $base b
-let goal ptah add -b $a -b $b goal
+let goal ptah add -P P1 -b $a -b $b goal
+ptah start $goal
 ptah tree
 cmpenv stdout shared
 
 -- want --
-launch  $epic · ToDo · Epic
-├─ signup  $story · ToDo · Story
-│  └─ form  $sub · ToDo · Subtask  ← ready
-└─ billing "v2"  $blocked · ToDo · Story
-   └─ needs  api down  $bug · ToDo · Bug  ← ready
+$epic  ToDo  Epic     launch
+$story  ToDo  Story    ├─ signup
+$sub  ToDo  Subtask  │  └─ form  ← ready
+$blocked  ToDo  Story    └─ billing "v2"
+$bug  ToDo  Bug         └─ needs  api down  ← ready
 
 Standalone:
-  lone  $lone · ToDo
+$lone  ToDo           lone
 -- shared --
-goal  $goal · ToDo
-├─ needs  a  $a · ToDo
-│  └─ needs  base  $base · ToDo  ← ready
-└─ needs  b  $b · ToDo
-   └─ needs  $base (above)
+$goal  InProgress  P1  goal
+$a  ToDo            ├─ needs  a
+$base  ToDo            │  └─ needs  base  ← ready
+$b  ToDo            └─ needs  b
+$base                     └─ needs  base (above)

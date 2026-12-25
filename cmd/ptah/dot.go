@@ -19,7 +19,7 @@ func cmdGraph(d *db, args []string, out io.Writer) error {
 		return err
 	}
 	shown := d.visible(*all)
-	tp := d.newTreePrinter(out, shown)
+	tp := d.newTreePrinter(shown)
 
 	fmt.Fprint(out, `digraph tasks {
   rankdir=LR; nodesep=0.25; ranksep=0.6; pack=true; packmode="array_u";

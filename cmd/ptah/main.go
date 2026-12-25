@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/ramblingenzyme/perankh/internal/cli"
 	"github.com/ramblingenzyme/perankh/internal/files"
@@ -191,7 +192,8 @@ func cmdLs(d *db, args []string, out io.Writer) error {
 	})
 	d.sortByStatusPriority(tasks)
 
-	return printList(out, tasks, *raw)
+	printList(out, tasks, *raw)
+	return nil
 }
 
 func cmdShow(d *db, args []string, out io.Writer) error {
@@ -243,9 +245,7 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 			continue
 		}
 		fmt.Fprintf(out, "\n%s:\n", sec.label)
-		if err := printTasks(out, d.lookup(sec.ids)); err != nil {
-			return err
-		}
+		printTasks(out, d.lookup(sec.ids))
 	}
 
 	if desc := t.description(); desc != "" {
@@ -264,7 +264,8 @@ func cmdNext(d *db, args []string, out io.Writer) error {
 	if err := parseFlags(fl, args); err != nil {
 		return err
 	}
-	return printList(out, d.ready(), *raw)
+	printList(out, d.ready(), *raw)
+	return nil
 }
 
 // ready lists tasks that can be worked on now. A task with open children
@@ -529,9 +530,7 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	}
 	doomed := selected(d)
 	if len(doomed) > 1 {
-		if err := printTasks(os.Stderr, d.lookup(doomed)); err != nil {
-			return err
-		}
+		printTasks(os.Stderr, d.lookup(doomed))
 		fmt.Fprintf(os.Stderr, "Delete these %d tasks? [y/N] ", len(doomed))
 		answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
@@ -557,12 +556,12 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	return d.apply(d.removeSteps(doomed), out)
 }
 
-func printList(out io.Writer, tasks []record, raw bool) error {
+func printList(out io.Writer, tasks []record, raw bool) {
 	if raw {
 		printRecords(out, tasks)
-		return nil
+		return
 	}
-	return printTasks(out, tasks)
+	printTasks(out, tasks)
 }
 
 // printRecords writes tasks in recutils format, for scripts: unlike the
@@ -576,19 +575,36 @@ func printRecords(out io.Writer, tasks []record) {
 	}
 }
 
-// printTasks leaves out the priority column when no task has one, so
-// projects that don't use priorities don't pay for it.
-func printTasks(out io.Writer, tasks []record) error {
-	prioritized := slices.ContainsFunc(tasks, func(t record) bool { return t.priority() != "" })
-	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+func printTasks(out io.Writer, tasks []record) {
+	columns := gutter(tasks)
 	for _, t := range tasks {
-		cols := []string{t.id(), t.status(), t.priority(), t.typ(), t.title()}
-		if !prioritized {
-			cols = slices.Delete(cols, 2, 3)
-		}
-		fmt.Fprintln(w, strings.Join(cols, "\t"))
+		fmt.Fprintln(out, columns(t)+t.title())
 	}
-	return w.Flush()
+}
+
+// gutter returns what goes left of a task's title: its ID, status, priority
+// and type, in columns that fit all of tasks. It leaves out a column when no
+// task has a value, so projects that don't use priorities or types don't pay
+// for them.
+func gutter(tasks []record) func(t record) string {
+	cells := func(t record) [4]string {
+		return [4]string{t.id(), t.status(), t.priority(), t.typ()}
+	}
+	var widths [4]int
+	for _, t := range tasks {
+		for i, c := range cells(t) {
+			widths[i] = max(widths[i], utf8.RuneCountInString(c))
+		}
+	}
+	return func(t record) string {
+		var b strings.Builder
+		for i, c := range cells(t) {
+			if widths[i] > 0 {
+				fmt.Fprintf(&b, "%-*s  ", widths[i], c)
+			}
+		}
+		return b.String()
+	}
 }
 
 // oneOf accepts an empty value, and anything when allowed is nil (the field

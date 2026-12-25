@@ -22,7 +22,7 @@ stdout '(?s)Don.t pick up tasks unasked.*# In progress'
 stdout '(?s)# In progress.*started  '$started'.*\n  \d{4}-\d\d-\d\d \d\d:\d\d tried X\n.*# Where current work fits'
 # The goal the started work serves, not the rest of the backlog, and no
 # ready markers nudging toward a queue.
-stdout '(?s)# Where current work fits.*goal  '$goal'.*needs  started  '$started
+stdout '(?s)# Where current work fits.*'$goal'  ToDo        goal\n'$started'  InProgress  └─ needs  started\n'
 ! stdout $unrelated
 ! stdout '(?s)# Where current work fits.*ready'
 

@@ -58,7 +58,7 @@ func cmdPrime(d *db, _ []string, out io.Writer) error {
 		fmt.Fprintln(out, "(none)")
 		return nil
 	}
-	tp := d.newTreePrinter(out, d.visible(false))
+	tp := d.newTreePrinter(d.visible(false))
 	tp.ready = nil // context, not suggestions: ptah tree marks what's ready
 	var ids []string
 	for _, t := range shown {
@@ -73,8 +73,9 @@ func cmdPrime(d *db, _ []string, out io.Writer) error {
 	goals := d.lookup(ids)
 	d.sortByStatusPriority(goals)
 	for _, g := range goals {
-		tp.print(g)
+		tp.add(g)
 	}
+	tp.print(out, gutter(tp.tasks()))
 	return nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ramblingenzyme/perankh/internal/cli"
 )
@@ -15,7 +16,8 @@ import (
 
 // cmdTree prints work as goals and what they need. Roots are tasks nothing
 // waits on; under each, its children, then its open blockers marked
-// "needs", recursively, so the deepest lines are where to start.
+// "needs", recursively, so the deepest lines are where to start. ID and state
+// sit in ls's columns, left of the branches, so a title's position means depth.
 func cmdTree(d *db, args []string, out io.Writer) error {
 	fl := newFlags("tree")
 	all := fl.Bool("a", false, "include closed tasks")
@@ -23,14 +25,15 @@ func cmdTree(d *db, args []string, out io.Writer) error {
 	if len(pos) > 1 {
 		return cli.ErrUsage
 	}
-	tp := d.newTreePrinter(out, d.visible(*all))
+	tp := d.newTreePrinter(d.visible(*all))
 
 	if len(pos) == 1 {
 		t, err := d.task(pos[0])
 		if err != nil {
 			return err
 		}
-		tp.print(t)
+		tp.add(t)
+		tp.print(out, gutter(tp.tasks()))
 		return nil
 	}
 
@@ -46,42 +49,51 @@ func cmdTree(d *db, args []string, out io.Writer) error {
 	}
 	d.sortByStatusPriority(roots)
 	for _, r := range roots {
-		tp.print(r)
+		tp.add(r)
 	}
 	// Tasks only reachable through a cycle a merge left have no root; show
 	// them rather than drop them.
 	for _, t := range d.tasks {
-		if tp.shown(t.id()) && !tp.printed[t.id()] && !slices.ContainsFunc(unlinked, func(u record) bool { return u.id() == t.id() }) {
-			tp.print(t)
+		if tp.shown(t.id()) && !tp.added[t.id()] && !slices.ContainsFunc(unlinked, func(u record) bool { return u.id() == t.id() }) {
+			tp.add(t)
 		}
 	}
+	columns := gutter(slices.Concat(tp.tasks(), unlinked))
+	tp.print(out, columns)
 	// Open tasks with no dependencies are ready by definition: no marker.
 	if len(unlinked) > 0 {
 		d.sortByStatusPriority(unlinked)
 		fmt.Fprintln(out, "\nStandalone:")
 		for _, t := range unlinked {
-			fmt.Fprintf(out, "  %s  %s\n", t.title(), d.meta(t))
+			fmt.Fprintln(out, columns(t)+t.title())
 		}
 	}
 	return nil
 }
 
 // treePrinter draws goal trees, for tree and prime. A task reached twice
-// prints once in full, then as "(above)".
+// prints once in full, then as "(above)". It collects lines before printing
+// any, because the columns are as wide as the widest task drawn.
 type treePrinter struct {
-	d       *db
-	out     io.Writer
-	shown   func(id string) bool
-	ready   map[string]bool
-	printed map[string]bool
+	d     *db
+	shown func(id string) bool
+	ready map[string]bool
+	added map[string]bool
+	lines []treeLine
 }
 
-func (d *db) newTreePrinter(out io.Writer, shown func(id string) bool) *treePrinter {
+type treeLine struct {
+	task   record
+	text   string // branches, title and any marker
+	repeat bool
+}
+
+func (d *db) newTreePrinter(shown func(id string) bool) *treePrinter {
 	ready := map[string]bool{}
 	for _, t := range d.ready() {
 		ready[t.id()] = true
 	}
-	return &treePrinter{d, out, shown, ready, map[string]bool{}}
+	return &treePrinter{d: d, shown: shown, ready: ready, added: map[string]bool{}}
 }
 
 func (tp *treePrinter) shownOnly(ids []string) []record {
@@ -94,21 +106,40 @@ func (tp *treePrinter) waiters(t record) []record {
 	return tp.shownOnly(tp.d.from("BlockedBy", t.id()))
 }
 
-func (tp *treePrinter) print(root record) { tp.walk(root, "", "") }
+// add draws the tree under root, below any added before it.
+func (tp *treePrinter) add(root record) { tp.walk(root, "", "") }
 
-// walk prints t after lead, and what's under it after indent.
+func (tp *treePrinter) tasks() []record {
+	var ts []record
+	for _, l := range tp.lines {
+		ts = append(ts, l.task)
+	}
+	return ts
+}
+
+func (tp *treePrinter) print(out io.Writer, columns func(record) string) {
+	for _, l := range tp.lines {
+		left := columns(l.task)
+		if l.repeat {
+			left = fmt.Sprintf("%-*s", utf8.RuneCountInString(left), l.task.id())
+		}
+		fmt.Fprintln(out, left+l.text)
+	}
+}
+
+// walk adds t after lead, and what's under it after indent.
 func (tp *treePrinter) walk(t record, lead, indent string) {
 	d := tp.d
-	if tp.printed[t.id()] {
-		fmt.Fprintf(tp.out, "%s%s (above)\n", lead, t.id())
+	text := lead + t.title()
+	if tp.added[t.id()] {
+		tp.lines = append(tp.lines, treeLine{t, text + " (above)", true})
 		return
 	}
-	tp.printed[t.id()] = true
-	line := t.title() + "  " + d.meta(t)
+	tp.added[t.id()] = true
 	if tp.ready[t.id()] {
-		line += "  ← ready"
+		text += "  ← ready"
 	}
-	fmt.Fprintln(tp.out, lead+line)
+	tp.lines = append(tp.lines, treeLine{t, text, false})
 
 	kids := tp.kids(t)
 	needs := where(tp.shownOnly(t.blockedBy()), func(b record) bool { return b.parent() != t.id() })
