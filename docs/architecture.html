@@ -467,8 +467,9 @@ changesets. <code>release</code> without a version bumps the newest by the large
 grouping by category would otherwise hide them. Each keeps its category as a label.</li>
 <li><strong>Released sections are history.</strong> <code>release</code> writes the new
 changelog before deleting any change, so a failure leaves the files to retry with, and the
-version check stops a retry from listing them twice. It then prints the tag next steps
-(<code>git tag</code>, or <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>).
+version check stops a retry from listing them twice. It then prints the next steps:
+commit <code>CHANGELOG.md</code> and <code>changes/</code>, tag that commit, and publish
+(<code>git tag</code>, then <code>gh release create --notes-file &lt;(thoth notes VERSION)</code>).
 <code>release</code> adds a section above the newest and never rewrites one, and extends a
 Keep a Changelog link definition for the new version when the file's existing ones follow a
 compare or tag pattern. Keeping a released section immutable is a convention, not a check:

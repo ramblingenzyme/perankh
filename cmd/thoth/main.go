@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -101,10 +102,12 @@ func cmdRelease(args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "released %s with %s into %s\n", version, cli.Count(len(p.changes), "change"), files.Display(p.changelogPath()))
 	tag := vStyle("v", version)
-	fmt.Fprintf(out, "now tag it and publish:\n"+
-		"  git tag %s && git push --tags\n"+
+	fmt.Fprintf(out, "now commit it, then tag that commit and publish:\n"+
+		"  git add %s %s\n"+
+		"  git commit -m \"Release %s\"\n"+
+		"  git tag %s && git push && git push --tags\n"+
 		"  gh release create %s --notes-file <(thoth notes %s)\n"+
-		"then git fetch --tags\n", tag, tag, version)
+		"then git fetch --tags\n", files.Display(p.changelogPath()), files.Display(filepath.Join(p.root, changesDir)), version, tag, tag, version)
 	return nil
 }
 
