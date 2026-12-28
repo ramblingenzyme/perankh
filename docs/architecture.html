@@ -469,8 +469,9 @@ file when it's missing, so reading commands never dirty a fresh clone. Being com
 keeps <code>changes/</code> in git once a release empties every category.</li>
 <li><strong>The author picks the bump.</strong> Categories say what kind of change it was, not
 whether it breaks anything, so each change's frontmatter carries <code>bump:</code>, as in
-changesets. <code>release</code> without a version bumps the newest by the largest, and a major
-change renders as <strong>Breaking:</strong>, since grouping by category would otherwise hide it.</li>
+changesets. <code>release</code> without a version bumps the newest by the largest, and
+<code>section</code> lists the major changes first, under <strong>Breaking changes</strong>, since
+grouping by category would otherwise hide them. Each keeps its category as a label.</li>
 <li><strong>Released sections are history.</strong> <code>release</code> writes the new
 changelog before deleting any change, so a failure leaves the files to retry with, and the
 version check stops a retry from listing them twice. It then prints the tag next steps

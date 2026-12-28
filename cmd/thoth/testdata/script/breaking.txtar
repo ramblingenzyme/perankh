@@ -1,0 +1,46 @@
+# Major changes come first, in a section of their own, whatever their
+# category. A category left with nothing else gets no heading.
+let today date +%F
+mkdir .git
+thoth release -n 2.0.0
+cmpenv stdout want
+
+-- changes/added/export.md --
+---
+bump: minor
+---
+Export
+-- changes/changed/timeout.md --
+---
+bump: major
+---
+Timeout is now 30s
+
+Set it with --timeout.
+-- changes/changed/wording.md --
+---
+bump: patch
+---
+Clearer errors
+-- changes/removed/json.md --
+---
+bump: major
+---
+The --json flag
+-- want --
+## [2.0.0] - $today
+
+### Breaking changes
+
+- **Changed:** Timeout is now 30s
+
+  Set it with --timeout.
+- **Removed:** The --json flag
+
+### Added
+
+- Export
+
+### Changed
+
+- Clearer errors

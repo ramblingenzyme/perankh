@@ -108,27 +108,37 @@ func (p *project) plan(version string) (string, *changelog, error) {
 	return version, c, nil
 }
 
-// section renders the release in Keep a Changelog's format. Grouping by
-// category hides which changes break things, so a major bump says so.
+// section renders the release in Keep a Changelog's format, with the major
+// changes pulled out of their categories into a section above them. Each
+// names the category it left, since text like "The -x flag" under Removed
+// says nothing without it.
 func (p *project) section(version string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## [%s] - %s\n", version, time.Now().Format(time.DateOnly))
-	category := ""
-	for _, c := range p.changes {
-		if c.category != category {
-			category = c.category
-			fmt.Fprintf(&b, "\n### %s\n\n", heading(category))
+	current := ""
+	entry := func(under, text string) {
+		if under != current {
+			current = under
+			fmt.Fprintf(&b, "\n### %s\n\n", under)
 		}
-		for i, line := range strings.Split(c.text, "\n") {
+		for i, line := range strings.Split(text, "\n") {
 			switch {
-			case i == 0 && c.bump == "major":
-				b.WriteString("- **Breaking:** " + line)
 			case i == 0:
 				b.WriteString("- " + line)
 			case line != "":
 				b.WriteString("  " + line)
 			}
 			b.WriteString("\n")
+		}
+	}
+	for _, c := range p.changes {
+		if c.bump == "major" {
+			entry("Breaking changes", "**"+heading(c.category)+":** "+c.text)
+		}
+	}
+	for _, c := range p.changes {
+		if c.bump != "major" {
+			entry(heading(c.category), c.text)
 		}
 	}
 	return b.String()

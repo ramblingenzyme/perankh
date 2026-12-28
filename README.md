@@ -120,6 +120,8 @@ thoth check                                   # malformed changes, non-version h
 - **Versions.** The largest pending change sets the next version. Before 1.0,
   each counts one level lower: a major change takes 0.4.2 to 0.5.0. thoth
   leaves going to 1.0 up to you.
+- **Breaking changes.** A release lists major changes first, in their own
+  section, each labelled with its category.
 - **Categories.** Edit `changes/categories` to change them. The first
   `thoth add` creates it.
 - **Past releases.** A released section is history: don't rewrite it. Put
