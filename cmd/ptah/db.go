@@ -114,8 +114,7 @@ func lockDB() (unlock func(), err error) {
 	return func() { dir.Close() }, nil
 }
 
-// findDB walks up from the working directory, stopping at the repository
-// root: a tasks.rec above it belongs to some other project.
+// findDB walks up from the working directory to the repository root.
 func findDB() (string, error) {
 	none := fmt.Errorf("no %s here or in a parent directory up to the repository root (run ptah init)", dbFile)
 	return files.Up(none, func(dir string) (string, error) {
@@ -126,9 +125,6 @@ func findDB() (string, error) {
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return "", err
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return "", none
 		}
 		return "", nil
 	})

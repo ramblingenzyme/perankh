@@ -127,6 +127,15 @@ func TestUp(t *testing.T) {
 	if got, err := Up(notFound, at("nowhere", nil)); got != "" || !errors.Is(err, notFound) {
 		t.Errorf("Up finding nothing = %q, %v, want notFound", got, err)
 	}
+	if err := Create(filepath.Join(dir, "a", ".git"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Up(notFound, at(dir, nil)); !errors.Is(err, notFound) {
+		t.Errorf("Up past a repository root = %v, want notFound", err)
+	}
+	if got, err := Up(notFound, at(filepath.Join(dir, "a"), nil)); got != filepath.Join(dir, "a") || err != nil {
+		t.Errorf("Up at a repository root = %q, %v", got, err)
+	}
 	if err := os.Remove(sub); err != nil {
 		t.Fatal(err)
 	}

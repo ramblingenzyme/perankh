@@ -1,3 +1,5 @@
+# A .git stops the walk up here, so ADRs above the test can't be found.
+mkdir .git
 cd bare
 ! ra new x
 stderr 'mkdir -p docs/adr'

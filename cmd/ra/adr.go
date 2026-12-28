@@ -67,12 +67,12 @@ func openSet() (*set, error) {
 	return loadSet(dir)
 }
 
-// findDir walks up from the working directory, the way git finds its
-// repository, so ra works from anywhere in the project. At each level an
+// findDir walks up from the working directory to the repository root, so ra
+// works from anywhere in the project. At each level an
 // .adr-dir file, adr-tools' convention, names the directory relative to
 // itself; failing that, one of the usual directories counts, unless two do.
 func findDir() (string, error) {
-	none := fmt.Errorf("no ADR directory here or above, either named in .adr-dir or at %s; create one at the repository root with mkdir -p %s, or write your directory's path into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
+	none := fmt.Errorf("no ADR directory here or in a parent directory up to the repository root, either named in .adr-dir or at %s; create one at the repository root with mkdir -p %s, or write your directory's path into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
 	return files.Up(none, func(dir string) (string, error) {
 		marker := filepath.Join(dir, ".adr-dir")
 		if b, err := os.ReadFile(marker); err == nil {

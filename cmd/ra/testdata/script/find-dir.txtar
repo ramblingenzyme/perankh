@@ -25,6 +25,19 @@ cp blank .adr-dir
 ! ra check
 stderr '\.adr-dir is empty'
 
+# A repository without ADRs doesn't use those of a project above it, unless
+# its .adr-dir says to.
+rm .adr-dir doc
+mkdir repo/.git repo/src
+cd repo/src
+! ra new z
+stderr 'up to the repository root'
+cp ../../above ../.adr-dir
+ra new z
+stdout '\A\.\./\.\./docs/decisions/0002-z.md\n\z'
+
+-- above --
+../docs/decisions
 -- marker --
 architecture/records
 -- missing --

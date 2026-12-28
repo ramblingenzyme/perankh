@@ -94,8 +94,9 @@ Even ra can't accept a decision for you. To do that, change its `status` line to
 `accepted`.
 
 ra looks in `docs/adr`, `docs/decisions`, `doc/adr` and
-`docs/architecture/decisions`. To use another directory, put its path in a
-file named `.adr-dir`.
+`docs/architecture/decisions`, up to the repository root. To use another
+directory, or one above the repository, put its path in a file named
+`.adr-dir`.
 
 ## Changelog - thoth
 

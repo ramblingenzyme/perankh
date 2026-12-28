@@ -54,7 +54,9 @@ func Create(path, content string) error {
 }
 
 // Up calls find on the working directory and each one above it until one
-// returns a path or an error. If none does, the error is notFound.
+// returns a path or an error. If none does, the error is notFound. It stops
+// at the repository root, the directory holding .git, which is a file in a
+// worktree or submodule: anything above belongs to some other project.
 func Up(notFound error, find func(dir string) (string, error)) (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -65,7 +67,8 @@ func Up(notFound error, find func(dir string) (string, error)) (string, error) {
 		if path != "" || err != nil {
 			return path, err
 		}
-		if dir == filepath.Dir(dir) {
+		_, err = os.Stat(filepath.Join(dir, ".git"))
+		if err == nil || dir == filepath.Dir(dir) {
 			return "", notFound
 		}
 		dir = filepath.Dir(dir)
