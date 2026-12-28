@@ -144,8 +144,8 @@ func (c *changelog) find(version string) (int, bool) {
 }
 
 // notes prints a released section's body without its "## [version]" heading,
-// for release tools that take notes as a file: gh release create v1.3.0
-// --notes-file <(thoth notes 1.3.0). The version must already be released;
+// for release tools that take notes on stdin: thoth notes 1.3.0 | gh release
+// create v1.3.0 --notes-file -. The version must already be released;
 // pending changes are not notes for a release that hasn't happened.
 func (p *project) notes(version string, out io.Writer) error {
 	cl := p.changelog

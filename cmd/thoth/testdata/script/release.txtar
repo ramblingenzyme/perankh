@@ -15,7 +15,7 @@ thoth release
 stdout 'released 1.0.1 with 1 change'
 # The next steps, so check's edited-since-tag guard can work.
 stdout 'git add CHANGELOG.md changes\n  git commit -m "Release 1.0.1"\n  git tag v1.0.1 '
-stdout 'gh release create v1.0.1 --notes-file <\(thoth notes 1.0.1\)'
+stdout 'thoth notes 1.0.1 \| gh release create v1.0.1 --notes-file -'
 cmpenv CHANGELOG.md second
 
 thoth add fixed patch Another

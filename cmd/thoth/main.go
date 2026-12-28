@@ -106,8 +106,8 @@ func cmdRelease(args []string, out io.Writer) error {
 		"  git add %s %s\n"+
 		"  git commit -m \"Release %s\"\n"+
 		"  git tag %s && git push && git push --tags\n"+
-		"  gh release create %s --notes-file <(thoth notes %s)\n"+
-		"then git fetch --tags\n", files.Display(p.changelogPath()), files.Display(filepath.Join(p.root, changesDir)), version, tag, tag, version)
+		"  thoth notes %s | gh release create %s --notes-file -\n"+
+		"then git fetch --tags\n", files.Display(p.changelogPath()), files.Display(filepath.Join(p.root, changesDir)), version, tag, version, tag)
 	return nil
 }
 
