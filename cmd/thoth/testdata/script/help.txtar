@@ -1,3 +1,7 @@
+# The command list is read in a terminal: keep it to 80 columns.
+thoth -h
+! stdout '^.{81}'
+
 mkdir .git changes
 ! thoth add -h
 stderr 'usage: thoth add <category> <bump> <text>'

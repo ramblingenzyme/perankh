@@ -20,18 +20,17 @@ import (
 var tool = cli.Tool{
 	Name: "thoth",
 	Commands: []cli.Command{
-		{Name: "add", Args: "<category> <bump> <text>", Summary: "write an unreleased change, print its path", Run: overProject(3, -1, cmdAdd)},
-		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: overProject(0, 0, cmdLs)},
-		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing",
-			Run: cmdRelease},
-		{Name: "notes", Args: "<version>", Summary: "print a released section's body, for gh release create --notes-file",
-			Run: overProject(1, 1, cmdNotes)},
-		{Name: "check", Args: "", Summary: "report malformed changes, non-version ## headings and misordered releases", Run: overProject(0, 0, cmdCheck)},
-		{Name: "prime", Args: "", Summary: "agent briefing: workflow and unreleased changes", Run: overProject(0, 0, cmdPrime)},
-		{Name: "onboard", Args: "", Summary: "steps for an agent setting up thoth in a repository", Run: cmdOnboard},
+		{Name: "onboard", Args: "", Summary: "print steps for an agent to set up thoth here", Run: cmdOnboard},
+		{Name: "prime", Args: "", Summary: "brief an agent: workflow and unreleased changes", Run: overProject(0, 0, cmdPrime)},
+		{Name: "ls", Args: "", Summary: "list unreleased changes and the next version", Run: overProject(0, 0, cmdLs)},
+		{Name: "add", Args: "<category> <bump> <text>", Summary: "record an unreleased change and print its path", Run: overProject(3, -1, cmdAdd)},
+		{Name: "check", Args: "", Summary: "find problems in changes/ and CHANGELOG.md", Run: overProject(0, 0, cmdCheck)},
+		{Name: "release", Args: "[-n] [version]", Summary: "write a release to CHANGELOG.md; -n previews it", Run: cmdRelease},
+		{Name: "notes", Args: "<version>", Summary: "print a version's notes, for a GitHub release", Run: overProject(1, 1, cmdNotes)},
 	},
-	Footer: "<category> is one listed in changes/categories, by default: " + strings.Join(coreCategories, ", ") +
-		"\n<bump> is major if the change breaks something users rely on, minor if it adds something, else patch",
+	Footer: "<category> is one listed in changes/categories, by default:\n  " + strings.Join(coreCategories, ", ") +
+		"\n<bump> is major if it breaks something users rely on, minor if it adds\n  something, else patch" +
+		"\nWithout [version], release picks the next one from the largest <bump>.",
 }
 
 func main() {

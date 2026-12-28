@@ -17,10 +17,10 @@ stderr '\Ausage: ptah init\ncreate tasks\.rec in the current directory\n'
 cd ..
 
 ptah onboard -h
-stderr '\Ausage: ptah onboard\nprint the steps for an agent to set up ptah here\n'
+stderr '\Ausage: ptah onboard\nprint steps for an agent to set up ptah here\n'
 cd project
 ptah onboard -h
-stderr '\Ausage: ptah onboard\nprint the steps for an agent to set up ptah here\n'
+stderr '\Ausage: ptah onboard\nprint steps for an agent to set up ptah here\n'
 cd ..
 
 ptah prime -h

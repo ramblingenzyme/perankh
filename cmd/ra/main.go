@@ -15,14 +15,14 @@ import (
 var tool = cli.Tool{
 	Name: "ra",
 	Commands: []cli.Command{
-		{Name: "new", Args: "<title>", Summary: "write a proposed ADR, print its path", Run: overSet(1, -1, cmdNew)},
-		{Name: "supersede", Args: "<adr> <title>", Summary: "write a proposed ADR that replaces an accepted one", Run: overSet(2, -1, cmdSupersede)},
-		{Name: "amend", Args: "<adr> <title>", Summary: "write a proposed ADR amending one, which still holds", Run: overSet(2, -1, cmdAmend)},
+		{Name: "onboard", Args: "", Summary: "print steps for an agent to set up ra here", Run: cmdOnboard},
+		{Name: "prime", Args: "", Summary: "brief an agent: guidance and current decisions", Run: overSet(0, 0, cmdPrime)},
+		{Name: "ls", Args: "", Summary: "list every ADR with its status", Run: overSet(0, 0, cmdLs)},
+		{Name: "new", Args: "<title>", Summary: "write a proposed ADR and print its path", Run: overSet(1, -1, cmdNew)},
+		{Name: "amend", Args: "<adr> <title>", Summary: "propose an ADR that changes part of another", Run: overSet(2, -1, cmdAmend)},
+		{Name: "supersede", Args: "<adr> <title>", Summary: "propose an ADR that replaces another", Run: overSet(2, -1, cmdSupersede)},
+		{Name: "check", Args: "", Summary: "find bad statuses, broken links and other problems", Run: overSet(0, 0, cmdCheck)},
 		{Name: "renumber", Args: "<adr>", Summary: "move an ADR to the next free number, fixing links", Run: overSet(1, 1, cmdRenumber)},
-		{Name: "check", Args: "", Summary: "report bad statuses, broken links, missing sections and shared numbers", Run: overSet(0, 0, cmdCheck)},
-		{Name: "ls", Args: "", Summary: "list every ADR with its title and status", Run: overSet(0, 0, cmdLs)},
-		{Name: "prime", Args: "", Summary: "agent briefing: guidance and current decisions", Run: overSet(0, 0, cmdPrime)},
-		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ra in a repository", Run: cmdOnboard},
 	},
 	Footer: "<adr> is a file name like 0009-use-postgres, or its number if unique.",
 }

@@ -46,7 +46,7 @@ var app cli.Tool
 func init() {
 	app = cli.Tool{Name: "ptah", Flags: true, Footer: "Run ptah <command> -h for a command's flags.", Commands: []cli.Command{
 		{Group: "Project", Name: "init", Args: "", Summary: "create tasks.rec in the current directory", Run: over(noDB, flagless("init", 0, 0, cmdInit))},
-		{Name: "onboard", Args: "", Summary: "print the steps for an agent to set up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
+		{Name: "onboard", Args: "", Summary: "print steps for an agent to set up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
 		{Name: "fix", Args: "[-write]", Summary: "check tasks.rec; -write repairs what it can", Run: over(noDB, cmdFix)},
 		{Group: "View", Name: "prime", Args: "", Summary: "brief an agent: workflow, work in progress, goals", Run: over(readDB, flagless("prime", 0, 0, cmdPrime))},
 		{Name: "ls", Args: "[-a] [id]", Summary: "open tasks as a tree; to filter, use ptah search", Run: over(readDB, cmdTree("ls"))},
