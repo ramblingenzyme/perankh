@@ -10,68 +10,55 @@ import (
 	"github.com/ramblingenzyme/perankh/internal/cli"
 )
 
-// Views of the task graph. tree reads it as goals and what they need, in
+// Views of the task graph. ls reads it as goals and what they need, in
 // text; graph hands it to graphviz, with Parent as nesting and BlockedBy as
 // arrows so the two kinds of edge never look alike.
 
 // cmdTree prints work as goals and what they need. Roots are tasks nothing
 // waits on; under each, its children, then its open blockers marked
 // "needs", recursively, so the deepest lines are where to start. ID and state
-// sit in ls's columns, left of the branches, so a title's position means depth.
-func cmdTree(d *db, args []string, out io.Writer) error {
-	fl := newFlags("tree")
-	all := fl.Bool("a", false, "include closed tasks")
-	pos := parseInterspersed(fl, args)
-	if len(pos) > 1 {
-		return cli.ErrUsage
-	}
-	tp := d.newTreePrinter(d.visible(*all))
-
-	if len(pos) == 1 {
-		t, err := d.task(pos[0])
-		if err != nil {
-			return err
+// sit in search's columns, left of the branches, so a title's position means
+// depth. ls and tree both run it; name is the one whose help -h prints.
+func cmdTree(name string) command {
+	return func(d *db, args []string, out io.Writer) error {
+		fl := newFlags(name)
+		all := fl.Bool("a", false, "include closed tasks")
+		pos := parseInterspersed(fl, args)
+		if len(pos) > 1 {
+			return cli.ErrUsage
 		}
-		tp.add(t)
+		tp := d.newTreePrinter(d.visible(*all))
+
+		if len(pos) == 1 {
+			t, err := d.task(pos[0])
+			if err != nil {
+				return err
+			}
+			tp.add(t)
+			tp.print(out, gutter(tp.tasks()))
+			return nil
+		}
+
+		roots := where(d.tasks, func(t record) bool {
+			return tp.shown(t.id()) && !tp.shown(t.parent()) && len(tp.waiters(t)) == 0
+		})
+		d.sortByStatusPriority(roots)
+		for _, r := range roots {
+			tp.add(r)
+		}
+		// Tasks only reachable through a cycle a merge left have no root; show
+		// them rather than drop them.
+		for _, t := range d.tasks {
+			if tp.shown(t.id()) && !tp.added[t.id()] {
+				tp.add(t)
+			}
+		}
 		tp.print(out, gutter(tp.tasks()))
 		return nil
 	}
-
-	var roots, unlinked []record
-	for _, t := range d.tasks {
-		switch {
-		case !tp.shown(t.id()) || tp.shown(t.parent()) || len(tp.waiters(t)) > 0:
-		case len(tp.kids(t)) == 0 && len(tp.shownOnly(t.blockedBy())) == 0:
-			unlinked = append(unlinked, t)
-		default:
-			roots = append(roots, t)
-		}
-	}
-	d.sortByStatusPriority(roots)
-	for _, r := range roots {
-		tp.add(r)
-	}
-	// Tasks only reachable through a cycle a merge left have no root; show
-	// them rather than drop them.
-	for _, t := range d.tasks {
-		if tp.shown(t.id()) && !tp.added[t.id()] && !slices.ContainsFunc(unlinked, func(u record) bool { return u.id() == t.id() }) {
-			tp.add(t)
-		}
-	}
-	columns := gutter(slices.Concat(tp.tasks(), unlinked))
-	tp.print(out, columns)
-	// Open tasks with no dependencies are ready by definition: no marker.
-	if len(unlinked) > 0 {
-		d.sortByStatusPriority(unlinked)
-		fmt.Fprintln(out, "\nStandalone:")
-		for _, t := range unlinked {
-			fmt.Fprintln(out, columns(t)+t.title())
-		}
-	}
-	return nil
 }
 
-// treePrinter draws goal trees, for tree and prime. A task reached twice
+// treePrinter draws goal trees, for ls and prime. A task reached twice
 // prints once in full, then as "(above)". It collects lines before printing
 // any, because the columns are as wide as the widest task drawn.
 type treePrinter struct {

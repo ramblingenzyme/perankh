@@ -11,7 +11,7 @@ cd ..
 ptah ls
 stdout $bug' +ToDo +Bug +fix the thing'
 stdout $second' +ToDo +second'
-ptah ls -rec
+ptah search -rec
 stdout '^Label: ui$'
 stdout '^Created: '
 

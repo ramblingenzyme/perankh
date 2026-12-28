@@ -8,10 +8,10 @@ ptah mv $started Doing
 # Started work first whatever its priority, then most urgent, unset last.
 ptah next
 stdout \A$started.*\n$urgent.*\n$low.*\n$plain.*\n\z
-ptah ls -P P3
+ptah search -P P3
 stdout \A$low.*\n\z
 ptah set $urgent -P ''
-ptah ls -s ToDo
+ptah search -s ToDo
 stdout \A$low.*\n$plain.*\n$urgent.*\n\z
 ! ptah add -P P9 bad
 

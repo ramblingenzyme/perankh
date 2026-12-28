@@ -163,22 +163,24 @@ func (r record) related() []string { return r.all("Related") }
 
 func (r record) notes() []string { return r.all("Note") }
 
+const textFilter = "use ptah search <text>, or -q on board"
+
 // ownFields maps each field ptah gives meaning to onto where to go instead
-// of a generic -f: set says how to change it, filter which ls/board flag
-// selects it. One table, so a new own field can't get one hint and not the
+// of a generic -f: set says how to change it, filter how search and
+// board select it. One table, so a new own field can't get one hint and not the
 // other.
 var ownFields = map[string]struct{ set, filter string }{
 	"Id":          {"IDs never change", "IDs are positional on show, mv and rm"},
-	"Title":       {"pass the title as an argument", "use -q"},
+	"Title":       {"pass the title as an argument", textFilter},
 	"Status":      {"use ptah mv", "use -s"},
 	"Type":        {"use -t", "use -t"},
 	"Priority":    {"use -P", "use -P"},
-	"Description": {"use -d", "use -q"},
+	"Description": {"use -d", textFilter},
 	"Label":       {"use -l (and -L on set)", "use -l"},
 	"Parent":      {"use ptah link (or -p on add)", "use -p"},
 	"BlockedBy":   {"use ptah link (or -b on add)", "ptah next already skips blocked tasks"},
 	"Related":     {"use ptah link", "ptah has no filter for it"},
 	"Created":     {"ptah sets it", "use -created"},
 	"Closed":      {"ptah stamps it when the task closes; ptah edit can backdate it", "use -closed"},
-	"Note":        {"use ptah note", "use -q"},
+	"Note":        {"use ptah note", "ptah has no filter for it"},
 }

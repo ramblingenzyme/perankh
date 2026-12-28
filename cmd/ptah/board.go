@@ -23,6 +23,7 @@ func cmdBoard(d *db, args []string, out io.Writer) error {
 	all := fl.Bool("a", false, fmt.Sprintf("show every closed task, not just the latest %d", closedShown))
 	width := fl.Int("w", 0, "board width (default: terminal width)")
 	f := filterFlags(fl, d)
+	fl.StringVar(&f.q, "q", "", "only tasks whose title or description contains this text, ignoring case")
 	if err := parseFlags(fl, args); err != nil {
 		return err
 	}

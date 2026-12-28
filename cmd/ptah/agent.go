@@ -53,13 +53,13 @@ func cmdPrime(d *db, _ []string, out io.Writer) error {
 		fmt.Fprintf(out, "(%d more in progress: ptah ls)\n", hidden)
 	}
 
-	fmt.Fprintln(out, "\n# Where current work fits (ptah tree shows every goal)")
+	fmt.Fprintln(out, "\n# Where current work fits (ptah ls shows every goal)")
 	if len(started) == 0 {
 		fmt.Fprintln(out, "(none)")
 		return nil
 	}
 	tp := d.newTreePrinter(d.visible(false))
-	tp.ready = nil // context, not suggestions: ptah tree marks what's ready
+	tp.ready = nil // context, not suggestions: ptah ls marks what's ready
 	var ids []string
 	for _, t := range shown {
 		gs := tp.goals(t)

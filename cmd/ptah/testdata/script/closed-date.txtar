@@ -22,9 +22,9 @@ let y ptah add local day
 ptah close $y
 exec recset -t Task -e 'Title = "local day"' -f Closed -s 2026-06-15 tasks.rec
 grep '^Closed: 2026-06-15$' tasks.rec
-ptah ls -a -closed 2026-06-15
+ptah search -a -closed 2026-06-15
 stdout 'local day'
-ptah ls -a -closed 2026-06-14
+ptah search -a -closed 2026-06-14
 ! stdout 'local day'
 
 -- editor.sh --

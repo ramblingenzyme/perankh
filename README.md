@@ -46,10 +46,10 @@ what's blocked and what it's all for.
 ```sh
 ptah init                         # create tasks.rec here
 ptah add -t Bug -P P1 fix login   # prints the new ID, e.g. k7m2
-ptah ls                           # open tasks; -a for all
+ptah ls                           # goals and what they need; or ptah tree
+ptah search login                 # flat list of matches; -h for filters
 ptah show k7m2                    # a task, its relations and notes
 ptah next                         # what is ready to work on
-ptah tree                         # goals and what they need
 ptah board                        # kanban
 
 ptah start k7m2                   # to Doing

@@ -35,7 +35,7 @@ stdout 'Id: '$story
 ptah rm $blocker
 stdout 'unlink '$story' BlockedBy'
 stdout 'unlink '$other' Related'
-ptah ls -a -rec
+ptah search -a -rec
 ! stdout $blocker
 ptah show $story
 stdout $other

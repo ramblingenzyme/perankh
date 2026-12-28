@@ -32,7 +32,7 @@ stdout $c1
 ptah board -w 78 -t Bug
 stdout $todo
 ! stdout $doing
-# -q shares ls's filter.
+# -q is search's text.
 ptah board -w 78 -q login
 stdout $todo
 ! stdout $doing

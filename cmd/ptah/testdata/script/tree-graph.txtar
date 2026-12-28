@@ -12,6 +12,8 @@ let lone ptah add lone
 # Goals at the top, what they need below, startable work deepest.
 ptah tree
 cmpenv stdout want
+ptah ls
+cmpenv stdout want
 ptah tree -a $epic
 stdout '^'$done'  Done  Story    └─ shipped$'
 
@@ -41,9 +43,7 @@ $story  ToDo  Story    ├─ signup
 $sub  ToDo  Subtask  │  └─ form  ← ready
 $blocked  ToDo  Story    └─ billing "v2"
 $bug  ToDo  Bug         └─ needs  api down  ← ready
-
-Standalone:
-$lone  ToDo           lone
+$lone  ToDo           lone  ← ready
 -- shared --
 $goal  Doing  P1  goal
 $a  ToDo       ├─ needs  a

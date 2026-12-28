@@ -30,45 +30,45 @@ stderr 'given twice'
 ptah show $x -rec
 cmp stdout rec
 
-# ls and board filter by them. One name repeated is any-of; different names
+# search and board filter by them. One name repeated is any-of; different names
 # all must match; what could only match nothing is refused.
 cp base tasks.rec
 let be ptah add -f Area=backend -f Owner=sam be
 let fe ptah add -f Area=frontend -f Owner=amy fe
 let both ptah add -f Area=backend -f Owner=amy both
 let plain ptah add plain
-ptah ls -f Area=backend
+ptah search -f Area=backend
 stdout \A$be.*\n$both.*\n\z
-ptah ls -f Area=backend -f Area=frontend
+ptah search -f Area=backend -f Area=frontend
 stdout \A$be.*\n$fe.*\n$both.*\n\z
-ptah ls -f Owner=amy -f Area=backend
+ptah search -f Owner=amy -f Area=backend
 stdout \A$both.*\n\z
-ptah ls -f Owner=nope
+ptah search -f Owner=nope
 ! stdout .
-ptah ls -f Area=backend -f Area=frontend -f Owner=amy
+ptah search -f Area=backend -f Area=frontend -f Owner=amy
 stdout \A$fe.*\n$both.*\n\z
 ptah board -w 60 -f Area=frontend
 stdout $fe
 ! stdout $be|$both|$plain
-! ptah ls -f Area=fronted
+! ptah search -f Area=fronted
 stderr 'unknown Area "fronted" \(one of: frontend backend\)'
-! ptah ls -f Status=Done
+! ptah search -f Status=Done
 stderr 'use -s'
-! ptah ls -f Owner
+! ptah search -f Owner
 stderr 'want Name=value'
-! ptah ls -f Arra=backend
+! ptah search -f Arra=backend
 stderr 'not a field you can filter'
 
 # Date ranges. Everything was created today; close one for a Closed date.
 let today date +%F
 ptah close $be
-ptah ls -a -closed $today..$today
+ptah search -a -closed $today..$today
 stdout \A$be.*\n\z
-ptah ls -a -closed 2000-01-01..2000-12-31
+ptah search -a -closed 2000-01-01..2000-12-31
 ! stdout .
-ptah ls -created ..$today
+ptah search -created ..$today
 stdout \A$fe.*\n$both.*\n$plain.*\n\z
-ptah ls -created 2099-01-01..
+ptah search -created 2099-01-01..
 ! stdout .
-! ptah ls -created nonsense
+! ptah search -created nonsense
 stderr 'want YYYY-MM-DD'

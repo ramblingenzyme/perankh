@@ -103,7 +103,7 @@ three-way merge, and views.</p>
 
   <rect class="box-strong" x="20" y="16" width="720" height="62" rx="8"/>
   <text class="label" x="36" y="40">Commands</text>
-  <text class="sub" x="36" y="58">main.go table · add ls show next start close mv set note … · edit.go · fix.go</text>
+  <text class="sub" x="36" y="58">main.go table · add search show next start close mv set note … · edit.go · fix.go</text>
   <text class="sub" x="36" y="72">views: board.go · tree.go · dot.go (graph) · agent.go (prime, onboard)</text>
 
   <rect class="box-strong" x="20" y="118" width="440" height="62" rx="8"/>
@@ -145,8 +145,8 @@ file directly.</figcaption>
 <table>
 <thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Start reading at</th></tr></thead>
 <tbody>
-<tr><td><code>main.go</code></td><td>The command table, dispatch, and the small commands: <code>init add ls show next start close mv set note link unlink rm</code>. <code>start</code> and <code>close</code> are <code>mv</code> to the status that workflow step means, through the same <code>move</code>. Shared flag and table helpers.</td><td><code>commands</code>, <code>run</code></td></tr>
-<tr><td><code>filter.go</code></td><td>The task selection <code>ls</code> and <code>board</code> share: its flags, their checks, and matching a task against them.</td><td><code>filter</code>, <code>filterFlags</code></td></tr>
+<tr><td><code>main.go</code></td><td>The command table, dispatch, and the small commands: <code>init add search show next start close mv set note link unlink rm</code>. <code>start</code> and <code>close</code> are <code>mv</code> to the status that workflow step means, through the same <code>move</code>. Shared flag and table helpers.</td><td><code>commands</code>, <code>run</code></td></tr>
+<tr><td><code>filter.go</code></td><td>The task selection <code>search</code> and <code>board</code> share: its flags, their checks, and matching a task against them.</td><td><code>filter</code>, <code>filterFlags</code></td></tr>
 <tr><td><code>db.go</code></td><td>The <code>db</code> type: finding, locking and loading <code>tasks.rec</code>, and reading its descriptor and records; the transaction; <code>change</code> and its field-level <code>replace</code>; steps; ID generation; the recutils runner.</td><td><code>openDB</code>, <code>change</code>, <code>transaction</code></td></tr>
 <tr><td><code>schema.go</code></td><td>Reading the <code>%rec: Task</code> descriptor into a <code>schema</code>: statuses and the closed cut point, types, priorities, levels, declared fields and every enum. Status ranking, enum checks, <code>-f</code> parsing and the <code>Closed</code> stamp.</td><td><code>readSchema</code></td></tr>
 <tr><td><code>record.go</code></td><td><code>record</code>, an ordered list of fields; parsing recsel output; accessors for the fields ptah gives meaning to, and <code>ownFields</code>, which keeps <code>-f</code> off them; date formats.</td><td><code>record</code>, <code>parseRecords</code></td></tr>
@@ -156,7 +156,7 @@ file directly.</figcaption>
 <tr><td><code>fix.go</code></td><td><code>ptah fix</code>: report every problem, and with <code>-write</code> resolve a conflicted merge (through <code>merge.go</code>), dedupe IDs, drop dangling links.</td><td><code>cmdFix</code></td></tr>
 <tr><td><code>merge.go</code></td><td>Merging a conflicted <code>tasks.rec</code>: reading git's index stages, telling git's conflict markers from ptah's, and the three-way merge by task and field.</td><td><code>resolveMerge</code>, <code>merge3</code></td></tr>
 <tr><td><code>board.go</code></td><td>The kanban board: columns, cards, width-aware drawing, colour.</td><td><code>cmdBoard</code></td></tr>
-<tr><td><code>tree.go</code></td><td><code>ptah tree</code>: goals and what they need, as text, drawn by <code>treePrinter</code>; which tasks a view shows.</td><td><code>cmdTree</code>, <code>treePrinter</code></td></tr>
+<tr><td><code>tree.go</code></td><td><code>ptah ls</code>, also named <code>ptah tree</code>: goals and what they need, as text, drawn by <code>treePrinter</code>; which tasks a view shows.</td><td><code>cmdTree</code>, <code>treePrinter</code></td></tr>
 <tr><td><code>dot.go</code></td><td><code>ptah graph</code>: the task graph as graphviz DOT, nesting from <code>treePrinter</code>, blockers as arrows.</td><td><code>cmdGraph</code></td></tr>
 <tr><td><code>agent.go</code></td><td><code>ptah prime</code> and <code>ptah onboard</code>: the only text written for agents. <code>tree.go</code>'s <code>treePrinter</code> draws prime's goals.</td><td><code>cmdPrime</code></td></tr>
 <tr><td><code>template.rec</code></td><td>The schema <code>ptah init</code> writes, embedded into the binary.</td><td></td></tr>
@@ -213,7 +213,7 @@ access level that decides what <code>run</code> sets up before calling it:</p>
 <table>
 <thead><tr><th scope="col">Access</th><th scope="col">Meaning</th><th scope="col">Used by</th></tr></thead>
 <tbody>
-<tr><td><code>readDB</code></td><td>Load and validate; no lock.</td><td>ls, show, next, tree, graph, board, prime; edit and rm (which lock later)</td></tr>
+<tr><td><code>readDB</code></td><td>Load and validate; no lock.</td><td>ls, tree, search, show, next, graph, board, prime; edit and rm (which lock later)</td></tr>
 <tr><td><code>writeDB</code></td><td>Take the write lock, then load, and hold the lock until the command returns, so it never acts on a stale read.</td><td>add, start, close, mv, set, note, link, unlink</td></tr>
 <tr><td><code>noDB</code></td><td>No database handed in.</td><td>init (creates it), onboard (runs before it), fix (must open a file that fails validation)</td></tr>
 </tbody>
@@ -318,24 +318,25 @@ level breaks need a person to choose which link goes, so they're only reported.<
 <table>
 <thead><tr><th scope="col">Command</th><th scope="col">Question it answers</th></tr></thead>
 <tbody>
-<tr><td><code>ls</code>, <code>show</code></td><td>What tasks are there, and what is this one linked to (both directions)?</td></tr>
+<tr><td><code>search</code></td><td>Which tasks match? A flat list by text and filters; with neither, every open task.</td></tr>
+<tr><td><code>show</code></td><td>What is this task linked to (both directions)?</td></tr>
 <tr><td><code>next</code></td><td>What can I start now? Open, not blocked (directly or through an ancestor), no open children. Started work first, then by priority.</td></tr>
 <tr><td><code>board</code></td><td>Where is everything in the flow? One column per open status, closed statuses folded into one.</td></tr>
-<tr><td><code>tree</code></td><td>What does each goal need? Roots are tasks nothing waits on; children and blockers nest below, so the deepest lines are where to start. ID, status, priority and type sit in the same columns as <code>ls</code>, left of the branches.</td></tr>
+<tr><td><code>ls</code>, <code>tree</code></td><td>What does each goal need? Roots are tasks nothing waits on; children and blockers nest below, so the deepest lines are where to start. ID, status, priority and type sit in the same columns as <code>search</code>, left of the branches.</td></tr>
 <tr><td><code>graph</code></td><td>The whole picture, as DOT for graphviz: blockers as arrows, parents as nested boxes, state as colour.</td></tr>
 </tbody>
 </table>
 <p>The relation logic the views share lives on <code>db</code>: <code>ready</code> (what
 <code>next</code> offers), <code>openBlockers</code> (blockers of a task and its ancestors,
 minus anything the task itself is part of), <code>visible</code> (open tasks, plus closed ones
-still holding open work beneath them). <code>ls</code>, <code>show</code> and
+still holding open work beneath them). <code>search</code>, <code>show</code> and
 <code>next</code> also print raw records with <code>-rec</code>, for scripts.</p>
-<p>The selection <code>ls</code> and <code>board</code> share is a <code>filter</code>
+<p>The selection <code>search</code> and <code>board</code> share is a <code>filter</code>
 (<code>filter.go</code>): type, labels, parent, priority, a case-insensitive text search
-(<code>-q</code>) over title and description, an equality match on any field the project adds
+over title and description (<code>search</code>'s argument, <code>board</code>'s <code>-q</code>), an equality match on any field the project adds
 (<code>-f</code> Name=value, any-of when a name repeats, all-of across names), and
 <code>Created</code>/<code>Closed</code> date ranges (<code>-created</code>/<code>-closed</code>
-as YYYY-MM-DD or <code>start..end</code>). One <code>filterFlags</code> registers them for both
+as YYYY-MM-DD or <code>start..end</code>). One <code>filterFlags</code> registers the rest for both
 commands and <code>filter.match</code> is the single predicate, so a new option reaches both at
 once; <code>check</code> rejects a value that could only match nothing.</p>
 
@@ -351,7 +352,7 @@ change tasks without an editor; <code>edit</code> refuses without a terminal unl
 structure in step (written from the schema's own status names), the work in progress (the
 five most urgent started tasks, a line each with its description's first line and last three
 notes; <code>ptah show</code> has the rest), and the goals that work belongs to, drawn by the same <code>treePrinter</code> as
-<code>ptah tree</code>. Context, not a queue: it shows no ready list. It is the one place the
+<code>ptah ls</code>. Context, not a queue: it shows no ready list. It is the one place the
 agent guidance is written down; a SessionStart hook or one line in <code>AGENTS.md</code>
 points at it.</li>
 <li><strong><code>ptah onboard</code></strong> prints the steps to set a repository up, for the

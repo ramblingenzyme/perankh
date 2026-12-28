@@ -31,10 +31,23 @@ stderr '\Ausage: ptah prime\nagent briefing: workflow, work in progress, goals\n
 cd ..
 
 ptah ls -h
-stderr '\Ausage: ptah ls \[flags\]\nlist open tasks; -a for all\n'
+stderr '\Ausage: ptah ls \[-a\] \[id\]\ngoals and what they need; filter with ptah search\n'
 cd project
 ptah ls -h
-stderr '\Ausage: ptah ls \[flags\]\nlist open tasks; -a for all\n'
+stderr '\Ausage: ptah ls \[-a\] \[id\]\ngoals and what they need; filter with ptah search\n'
+cd ..
+
+ptah search -h
+stderr '\Ausage: ptah search \[flags\] \[text\]\nflat list of open tasks that match; -a for all\n'
+cd project
+ptah search -h
+stderr '\Ausage: ptah search \[flags\] \[text\]\nflat list of open tasks that match; -a for all\n'
+cd ..
+
+# A filter given to ls is refused, naming the command that takes it.
+cd project
+! ptah ls -rec
+stderr 'filter with ptah search'
 cd ..
 
 ptah show -h
@@ -52,10 +65,10 @@ stderr '\Ausage: ptah next \[-rec\]\ntasks ready to work on, started ones first\
 cd ..
 
 ptah tree -h
-stderr '\Ausage: ptah tree \[-a\] \[id\]\ngoals and what they need\n'
+stderr '\Ausage: ptah tree \[-a\] \[id\]\nsame as ls\n'
 cd project
 ptah tree -h
-stderr '\Ausage: ptah tree \[-a\] \[id\]\ngoals and what they need\n'
+stderr '\Ausage: ptah tree \[-a\] \[id\]\nsame as ls\n'
 cd ..
 
 ptah board -h

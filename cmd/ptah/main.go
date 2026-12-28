@@ -48,10 +48,11 @@ func init() {
 		{Name: "init", Args: "", Summary: "create tasks.rec in the current directory", Run: over(noDB, flagless("init", 0, 0, cmdInit))},
 		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
 		{Name: "prime", Args: "", Summary: "agent briefing: workflow, work in progress, goals", Run: over(readDB, flagless("prime", 0, 0, cmdPrime))},
-		{Name: "ls", Args: "[flags]", Summary: "list open tasks; -a for all", Run: over(readDB, cmdLs)},
+		{Name: "ls", Args: "[-a] [id]", Summary: "goals and what they need; filter with ptah search", Run: over(readDB, cmdTree("ls"))},
+		{Name: "tree", Args: "[-a] [id]", Summary: "same as ls", Run: over(readDB, cmdTree("tree"))},
+		{Name: "search", Args: "[flags] [text]", Summary: "flat list of open tasks that match; -a for all", Run: over(readDB, cmdSearch)},
 		{Name: "show", Args: "[-rec] <id>", Summary: "a task, its relations and notes", Run: over(readDB, cmdShow)},
 		{Name: "next", Args: "[-rec]", Summary: "tasks ready to work on, started ones first", Run: over(readDB, cmdNext)},
-		{Name: "tree", Args: "[-a] [id]", Summary: "goals and what they need", Run: over(readDB, cmdTree)},
 		{Name: "board", Args: "[flags]", Summary: "kanban board; closed statuses share a column", Run: over(readDB, cmdBoard)},
 		{Name: "graph", Args: "[-a]", Summary: "the task graph in graphviz DOT; pipe to dot -Tsvg", Run: over(readDB, cmdGraph)},
 		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
@@ -171,15 +172,16 @@ func cmdInit(*db, []string, io.Writer) error {
 	}
 	return err
 }
-func cmdLs(d *db, args []string, out io.Writer) error {
-	fl := newFlags("ls")
+
+// cmdSearch lists the tasks whose title or description contains the text
+// and that pass every filter; with neither, every open task.
+func cmdSearch(d *db, args []string, out io.Writer) error {
+	fl := newFlags("search")
 	all := fl.Bool("a", false, "include closed tasks")
 	status := fl.String("s", "", choices("only this status", strings.Join(d.statuses, ", "))+", closed or not")
 	f := filterFlags(fl, d)
 	raw := fl.Bool("rec", false, "print raw recutils records")
-	if err := parseFlags(fl, args); err != nil {
-		return err
-	}
+	f.q = strings.Join(parseInterspersed(fl, args), " ")
 	if err := errors.Join(oneOf("status", *status, d.statuses), f.check(d)); err != nil {
 		return err
 	}

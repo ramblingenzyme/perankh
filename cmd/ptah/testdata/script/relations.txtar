@@ -12,7 +12,7 @@ ptah link $sub parent $story
 ! ptah link $story2 parent $story
 ptah link $free parent $sub
 ptah link $sub parent $epic # replaces, doesn't add
-ptah ls -a -rec
+ptah search -a -rec
 stdout -count=2 'Parent: '$epic
 ! ptah link $epic parent $epic
 
@@ -24,10 +24,10 @@ ptah link $story2 BlockedBy $free
 # Related is symmetric: stored once, removable from either end.
 ptah link $story related $story2
 ptah link $story2 related $story
-ptah ls -a -rec
+ptah search -a -rec
 stdout -count=1 'Related: '
 ptah unlink $story2 related $story
-ptah ls -a -rec
+ptah search -a -rec
 ! stdout 'Related: '
 
 # A dangling reference, as a merge could leave, warns but doesn't block
@@ -47,29 +47,32 @@ grep 'can.t be a child of '$epic seen
 ptah show $sub
 stdout 'Type: +Subtask'
 
-# ls filters.
+# search filters.
 ptah mv $free Done
 let tagged ptah add -l ui -l api tagged
 ptah add -l ui ui only
 let session ptah add -d 'Expires the redis cache on logout' Sessions
-ptah ls -p $epic
+ptah search -p $epic
 stdout \A$story.*\n$sub.*\n\z
-ptah ls -t Story
+ptah search -t Story
 stdout \A$story.*\n$story2.*\n\z
-ptah ls -l ui -l api
+ptah search -l ui -l api
 stdout \A$tagged.*\n\z
-ptah ls -s Done
+ptah search -s Done
 stdout \A$free.*\n\z
-ptah ls -q story
+ptah search story
 stdout \A$story.*\n$story2.*\n\z
-# -q ignores case, over title and description.
-ptah ls -q LOGOUT
+# The text ignores case, over title and description.
+ptah search LOGOUT
 stdout \A$session.*\n\z
-ptah ls -q redis
+ptah search redis
 stdout \A$session.*\n\z
-ptah ls -q nothingmatches
+# Text can be several words, and combines with flags on either side.
+ptah search story two -t Story
+stdout \A$story2.*\n\z
+ptah search nothingmatches
 ! stdout .
-! ptah ls -s Nope
+! ptah search -s Nope
 
 -- editor.sh --
 if grep -q '^# Not saved' "$1"; then cp "$1" seen; : > "$1"

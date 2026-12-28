@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// filter is the task selection ls and board share.
+// filter is the task selection search and board share.
 type filter struct {
-	typ, parent, priority, q  string
+	typ, parent, priority     string
+	q                         string // search's argument, board's -q
 	labels                    listFlag
 	fields                    fieldFilter
 	created, closed           string
@@ -24,7 +25,6 @@ func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
 	fl.StringVar(&f.priority, "P", "", choices("only this priority", d.priorityValues()))
-	fl.StringVar(&f.q, "q", "", "only tasks whose title or description contains this text, ignoring case")
 	fl.Var(&f.fields, "f", "only tasks whose field equals this (Name=value, repeatable: same name is any-of, different names all must match)")
 	fl.StringVar(&f.created, "created", "", "only tasks created in this date range: YYYY-MM-DD, or start..end with either side open")
 	fl.StringVar(&f.closed, "closed", "", "only tasks closed in this date range (tasks with no Closed date are excluded)")
