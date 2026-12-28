@@ -3,8 +3,8 @@ thoth -h
 ! stdout '^.{81}'
 
 mkdir .git changes
-! thoth add -h
-stderr 'usage: thoth add <category> <bump> <text>'
+thoth add -h
+stdout 'usage: thoth add <category> <bump> <text>'
 thoth ls
 stdout 'no unreleased changes'
 thoth add fixed patch The -h 'flag prints help'

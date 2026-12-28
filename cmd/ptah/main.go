@@ -306,7 +306,7 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	desc := fl.String("d", "", "description")
 	var extra listFlag
 	fl.Var(&extra, "f", "Name=value for a field you added to tasks.rec's schema (repeatable)")
-	title := strings.Join(parseInterspersed(fl, args), " ")
+	title := joinText(parseInterspersed(fl, args))
 	if title == "" {
 		return cli.ErrUsage
 	}
@@ -359,7 +359,7 @@ func cmdStart(d *db, args []string, _ io.Writer) error {
 }
 
 func cmdClose(d *db, args []string, _ io.Writer) error {
-	return d.move(args[0], d.statuses[d.closed], strings.Join(args[1:], " "))
+	return d.move(args[0], d.statuses[d.closed], joinText(args[1:]))
 }
 
 func cmdMv(d *db, args []string, _ io.Writer) error {
@@ -403,7 +403,10 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	if len(pos) == 0 || len(pos) == 1 && fl.NFlag() == 0 {
 		return cli.ErrUsage
 	}
-	id, title := pos[0], strings.Join(pos[1:], " ")
+	id, title := pos[0], joinText(pos[1:])
+	if len(pos) > 1 && title == "" {
+		return cli.ErrUsage
+	}
 	t, err := d.task(id)
 	if err != nil {
 		return err
@@ -450,7 +453,10 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 // and two branches' notes merge as a set instead of conflicting the way
 // Description does.
 func cmdNote(d *db, args []string, _ io.Writer) error {
-	id, text := args[0], strings.Join(args[1:], " ")
+	id, text := args[0], joinText(args[1:])
+	if text == "" {
+		return cli.ErrUsage
+	}
 	t, err := d.task(id)
 	if err != nil {
 		return err
@@ -517,11 +523,11 @@ func parseLink(d *db, args []string) (source record, rel string, err error) {
 func cmdRm(d *db, args []string, out io.Writer) error {
 	fl := newFlags("rm")
 	recursive := fl.Bool("r", false, "also delete children, recursively, after confirmation")
-	fl.Parse(args)
-	if fl.NArg() != 1 {
+	pos := parseInterspersed(fl, args)
+	if len(pos) != 1 {
 		return cli.ErrUsage
 	}
-	id := fl.Arg(0)
+	id := pos[0]
 	if _, err := d.task(id); err != nil {
 		return err
 	}
@@ -655,6 +661,10 @@ func parseInterspersed(fl *flag.FlagSet, args []string) []string {
 		args = fl.Args()[1:]
 	}
 }
+
+// joinText joins a title or note given as several arguments, trimmed so that
+// a blank one counts as missing.
+func joinText(args []string) string { return strings.TrimSpace(strings.Join(args, " ")) }
 
 type listFlag []string
 

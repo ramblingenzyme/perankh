@@ -3,8 +3,8 @@ ra -h
 ! stdout '^.{81}'
 
 mkdir docs/adr
-! ra new -h
-stderr 'usage: ra new <title>'
+ra new -h
+stdout 'usage: ra new <title>'
 exec ls docs/adr
 ! stdout .
 ra new Drop the -h flag

@@ -36,12 +36,12 @@ func TestRun(t *testing.T) {
 	}{
 		{nil, "", "usage: tool <command> [args]\n\n  echo text  print text\n  fail       always fail\n\ntext is anything\nRun tool -v for its version."},
 		{[]string{"nope"}, "", "unknown command \"nope\"\nusage: tool <command>"},
-		{[]string{"echo", "-h"}, "", "usage: tool echo text\nprint text"},
-		{[]string{"echo", "--help"}, "", "usage: tool echo text\nprint text"},
+		{[]string{"echo", "-h"}, "usage: tool echo text\nprint text\n", ""},
+		{[]string{"echo", "--help"}, "usage: tool echo text\nprint text\n", ""},
 		{[]string{"echo", "the", "-h", "flag"}, "the -h flag\n", ""},
 		{[]string{"echo"}, "", "usage: tool echo text"},
 		{[]string{"fail"}, "", "failed"},
-		{[]string{"fail", "-help"}, "", "usage: tool fail\nalways fail"},
+		{[]string{"fail", "-help"}, "usage: tool fail\nalways fail\n", ""},
 	}
 	for _, c := range cases {
 		var out strings.Builder

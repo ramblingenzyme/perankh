@@ -14,7 +14,7 @@ cmp tasks.rec before
 
 # Confirming lists the subtree, deletes it, and unlinks survivors.
 stdin yes
-ptah rm -r $story
+ptah rm $story -r
 stderr ^$story
 stderr ^$sub
 stderr ^$leaf

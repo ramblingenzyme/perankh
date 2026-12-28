@@ -1,0 +1,18 @@
+# A blank title or note counts as missing, and nothing is written.
+ptah init
+let id ptah add '  Padded  '
+ptah show $id
+stdout '^'$id'  Padded$'
+cp tasks.rec before
+! ptah add ' '
+stderr 'usage: ptah add'
+! ptah set $id ' '
+stderr 'usage: ptah set'
+! ptah note $id ''
+stderr 'usage: ptah note'
+cmp tasks.rec before
+
+# close's note is optional, so a blank one is just no note.
+ptah close $id ' '
+ptah show $id
+! stdout Notes:

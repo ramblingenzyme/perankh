@@ -71,7 +71,8 @@ func (t *Tool) Run(args []string, out io.Writer) error {
 	// With no flags, "release -h" would otherwise release version -h. Only
 	// the first argument counts, so free text, like a title, can mention -h.
 	if !t.Flags && len(args) > 1 && IsHelp(args[1]) {
-		return errors.New(t.Help(c.Name))
+		fmt.Fprintln(out, t.Help(c.Name))
+		return nil
 	}
 	err := c.Run(args[1:], out)
 	if errors.Is(err, ErrUsage) {

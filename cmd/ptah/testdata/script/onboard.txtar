@@ -1,3 +1,5 @@
+# A .git stops the walk up here, so a tasks.rec above the test can't be found.
+mkdir .git
 ptah onboard
 stdout 'ptah init'
 stdout '"command": "ptah prime"'
