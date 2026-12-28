@@ -35,9 +35,6 @@ stderr 'priority \(1-100, 100 most urgent\)'
 ptah prime
 stdout 'ptah add -P 1-100 '
 stdout 'Set priority \(100 is most urgent\)'
-env EDITOR='sh -c "cp $1 guide" sh' VISUAL= PTAH_EDIT_NO_TTY=1
-ptah edit $low
-grep '^#   Priority +1-100, 100 most urgent; once$' guide
 
 # Without the directive the low end is most urgent, as P0 is.
 exec sed -i '/^%ptah_urgent/d' tasks.rec

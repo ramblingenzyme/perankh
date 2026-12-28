@@ -44,8 +44,8 @@ are their whole interface, so their own tests call them directly, and keep
   from a command.
 - An ID may be spliced into a recutils expression only after checking it
   belongs to an existing task (see `db.set`).
-- Commands an agent may run must never wait on a terminal: `edit` refuses
-  without one, and `rm -r` cancels when stdin gives no answer.
+- Commands an agent may run must never wait on a terminal: `rm -r` cancels
+  when stdin gives no answer.
 - Accepted ADRs are immutable. A changed decision gets a new ADR, and the
   old one's status line points at it.
 - ra changes an existing ADR only through `files.Write`, which renames into
@@ -69,8 +69,8 @@ touches:
   -h` prints. Say what an empty value does where it means something, like
   clearing a field.
 - **Error messages**: when a value is refused, list the accepted ones and,
-  if there's a better command for the job, name it (like `edit` pointing
-  at `set` and `note`). An agent should be able to fix its call from the
+  if there's a better command for the job, name it (like `-f Status=`
+  pointing at `mv`). An agent should be able to fix its call from the
   error alone.
 - **`ptah prime`'s workflow** (`prime.tmpl`): the only place the
   agent workflow is written down. Change it when a change affects how work

@@ -113,13 +113,6 @@ ptah note -h
 stderr '\Ausage: ptah note <id> <text>\nadd a dated note to a task\n'
 cd ..
 
-ptah edit -h
-stderr '\Ausage: ptah edit <id>\nopen a task in \$VISUAL or \$EDITOR\n'
-cd project
-ptah edit -h
-stderr '\Ausage: ptah edit <id>\nopen a task in \$VISUAL or \$EDITOR\n'
-cd ..
-
 ptah link -h
 stderr '\Ausage: ptah link <id> <rel> <id>\nlink or unlink; <rel>: parent\|blocked-by\|related\n'
 cd project

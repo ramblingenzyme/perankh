@@ -246,8 +246,8 @@ func (s schema) checkValues(prev, next record) error {
 
 // stampClosed keeps Closed in step with Status: stamped when a task closes,
 // kept while it moves between closed statuses, dropped when it reopens. A
-// Closed date already in next wins, so edit can backdate. Tasks closed
-// before ptah tracked this stay undated rather than get a wrong date.
+// date written by hand is kept too. Tasks closed before ptah tracked this
+// stay undated rather than get a wrong date.
 func (s schema) stampClosed(prev, next record) record {
 	switch {
 	case !s.isClosed(next.status()):

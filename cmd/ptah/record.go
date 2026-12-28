@@ -178,6 +178,6 @@ var ownFields = map[string]struct{ set, filter string }{
 	"BlockedBy":   {"use ptah link (or -b on add)", "ptah next already skips blocked tasks"},
 	"Related":     {"use ptah link", "ptah has no filter for it"},
 	"Created":     {"ptah sets it", "use -created"},
-	"Closed":      {"ptah stamps it when the task closes; ptah edit can backdate it", "use -closed"},
+	"Closed":      {"ptah stamps it when the task closes", "use -closed"},
 	"Note":        {"use ptah note", "ptah has no filter for it"},
 }

@@ -10,11 +10,6 @@ ptah mv $x ToDo
 grep -count=1 '^Title: x$' tasks.rec
 ! grep '^Closed: ' tasks.rec
 
-# edit can close and backdate in one go.
-env EDITOR='sh '$WORK/editor.sh VISUAL= PTAH_EDIT_NO_TTY=1
-ptah edit $x
-grep '^Closed: Mon, 01 Jan 2024 09:00:00 \+0000$' tasks.rec
-
 # A hand-written date is a local day: west of UTC, where its UTC midnight
 # falls on the day before, the date filters still find it.
 env TZ=America/Los_Angeles
@@ -27,8 +22,5 @@ stdout 'local day'
 ptah search -a -closed 2026-06-14
 ! stdout 'local day'
 
--- editor.sh --
-sed -i 's/^Status: .*/Status: Done/' "$1"
-echo 'Closed: Mon, 01 Jan 2024 09:00:00 +0000' >> "$1"
 -- stamped --
 $stamped

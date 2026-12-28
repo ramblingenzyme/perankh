@@ -22,3 +22,21 @@ ptah show $x
 stdout '^Notes:\n\d{4}-\d\d-\d\d \d\d:\d\d found the cause\n.* second: with a colon\n\z'
 ! ptah note zzzz
 stderr 'ptah note -h for details'
+
+# Errors name the accepted values, unlike recfix's.
+! ptah set $x -P P9
+stderr 'unknown priority "P9" \(one of: P0 P1 P2 P3 P4\)'
+
+# Writes change only the lines that changed, so diffs of tasks.rec stay
+# reviewable.
+rm tasks.rec
+ptah init
+let x ptah add -l ui -l db -d one${NL}two first
+cp tasks.rec before
+ptah mv $x Doing
+exec sed 's/^Status: ToDo/Status: Doing/' before
+cmp stdout tasks.rec
+cp tasks.rec before
+ptah set $x -L ui renamed
+exec sed -e 's/^Title: first/Title: renamed/' -e '/^Label: ui/d' before
+cmp stdout tasks.rec

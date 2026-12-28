@@ -39,11 +39,9 @@ ptah unlink $epic blocked-by zzzz
 ptah ls
 ! stderr warning
 
-# edit goes through the same checks: retyping sub, parented to epic, is
-# refused, the editor reopens with why, and emptying cancels.
-env EDITOR='sh '$WORK/editor.sh VISUAL= PTAH_EDIT_NO_TTY=1
-! ptah edit $sub
-grep 'can.t be a child of '$epic seen
+# set goes through the same checks: sub, parented to epic, can't become one.
+! ptah set $sub -t Epic
+stderr 'can.t be a child of '$epic
 ptah show $sub
 stdout 'Type: +Subtask'
 
@@ -73,7 +71,3 @@ stdout \A$story2.*\n\z
 ptah search nothingmatches
 ! stdout .
 ! ptah search -s Nope
-
--- editor.sh --
-if grep -q '^# Not saved' "$1"; then cp "$1" seen; : > "$1"
-else sed -i 's/^Type: .*/Type: Epic/' "$1"; fi

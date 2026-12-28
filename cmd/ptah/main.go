@@ -30,8 +30,8 @@ type access int
 const (
 	readDB access = iota
 	// writeDB holds the write lock from read to write, so the command never
-	// acts on a stale read. edit and rm can't hold it while waiting on the
-	// user, so they lock only to write and recheck what they read.
+	// acts on a stale read. rm can't hold it while waiting on the user, so
+	// it locks only to write and rechecks what it read.
 	writeDB
 	// noDB commands get a nil db: init creates it, onboard runs before it
 	// exists, and fix has to work on one that fails validation, so it takes
@@ -60,7 +60,6 @@ func init() {
 		{Name: "note", Args: "<id> <text>", Summary: "add a dated note to a task", Run: over(writeDB, flagless("note", 2, -1, cmdNote))},
 		{Group: "Edit", Name: "add", Args: "[flags] <title>", Summary: "create a task and print its ID", Run: over(writeDB, cmdAdd)},
 		{Name: "set", Args: "<id> [flags] [title]", Summary: "change a task's fields; an empty value clears one", Run: over(writeDB, cmdSet)},
-		{Name: "edit", Args: "<id>", Summary: "open a task in $VISUAL or $EDITOR", Run: over(readDB, flagless("edit", 1, 1, cmdEdit))},
 		{Name: "link", Args: "<id> <rel> <id>", Summary: "link or unlink; <rel>: parent|blocked-by|related", Run: over(writeDB, flagless("link", 3, 3, cmdLink))},
 		{Name: "unlink", Args: "<id> <rel> <id>", Summary: "link or unlink; <rel>: parent|blocked-by|related", Run: over(writeDB, flagless("unlink", 3, 3, cmdUnlink))},
 		{Name: "rm", Args: "[-r] <id>", Summary: "delete a task and its links; -r: its subtree too", Run: over(readDB, cmdRm)},
@@ -392,8 +391,8 @@ func (d *db) move(id, status, note string) error {
 	return nil
 }
 
-// cmdSet is edit for scripts and agents. An empty -t, -P, -d or -f value
-// clears it; Status has mv, and relations have link and unlink.
+// cmdSet changes any field without its own command: Status has mv, and
+// relations have link and unlink. An empty -t, -P, -d or -f value clears it.
 func cmdSet(d *db, args []string, _ io.Writer) error {
 	fl := newFlags("set")
 	fl.String("t", "", choices("type", strings.Join(d.types, ", "))+"; empty clears it")
