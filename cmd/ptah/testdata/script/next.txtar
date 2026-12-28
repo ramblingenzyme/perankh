@@ -40,18 +40,33 @@ stdout 'zzzz.*\(no such task\)'
 # Started work comes first, though story was created earlier.
 ptah mv $waiting Doing
 ptah next
-stdout \A$waiting
+stdout '\A'$waiting'.*\n\(1 more ready: ptah ls\)\n\z'
 
 # A blocker on the epic holds back the story under it too.
 ptah unlink $story blocked-by zzzz
 let epicBlocker ptah add epic blocker
 ptah link $epic blocked-by $epicBlocker
-ptah next
-stdout \A$waiting.*\n$epicBlocker.*\n\z
+ptah next -rec
+stdout -count=2 '^Id: '
+stdout '(?s)Id: '$waiting'\n.*\nId: '$epicBlocker'\n'
 
 # But a parent waiting on its own child doesn't block that child.
 ptah unlink $epic blocked-by $epicBlocker
 let part ptah add -t Subtask -p $story part
 ptah link $story blocked-by $part
+ptah next -rec
+stdout -count=3 '^Id: '
+stdout '(?s)Id: '$waiting'\n.*\nId: '$epicBlocker'\n.*\nId: '$part'\n'
+
+# Only the tasks tied for first are listed, however many tie; the rest are
+# counted. With nothing ready there is nothing to print.
+rm tasks.rec
+ptah init
 ptah next
-stdout \A$waiting.*\n$epicBlocker.*\n$part.*\n\z
+! stdout .
+let a ptah add -P P2 a
+let later ptah add -P P3 later
+let b ptah add -P P2 b
+let unset ptah add unset
+ptah next
+stdout '\A'$a'.*\n'$b'.*\n\(2 more ready: ptah ls\)\n\z'

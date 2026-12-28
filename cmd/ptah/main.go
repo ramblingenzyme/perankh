@@ -52,7 +52,7 @@ func init() {
 		{Name: "tree", Args: "[-a] [id]", Summary: "same as ls", Run: over(readDB, cmdTree("tree"))},
 		{Name: "search", Args: "[flags] [text]", Summary: "flat list of open tasks that match; -a for all", Run: over(readDB, cmdSearch)},
 		{Name: "show", Args: "[-rec] <id>", Summary: "a task, its relations and notes", Run: over(readDB, cmdShow)},
-		{Name: "next", Args: "[-rec]", Summary: "tasks ready to work on, started ones first", Run: over(readDB, cmdNext)},
+		{Name: "next", Args: "[-rec]", Summary: "most urgent ready tasks, started ones first", Run: over(readDB, cmdNext)},
 		{Name: "board", Args: "[flags]", Summary: "kanban board; closed statuses share a column", Run: over(readDB, cmdBoard)},
 		{Name: "graph", Args: "[-a]", Summary: "the task graph in graphviz DOT; pipe to dot -Tsvg", Run: over(readDB, cmdGraph)},
 		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
@@ -194,7 +194,11 @@ func cmdSearch(d *db, args []string, out io.Writer) error {
 	})
 	d.sortByStatusPriority(tasks)
 
-	printList(out, tasks, *raw)
+	if *raw {
+		printRecords(out, tasks)
+		return nil
+	}
+	printTasks(out, tasks)
 	return nil
 }
 
@@ -260,13 +264,27 @@ func cmdShow(d *db, args []string, out io.Writer) error {
 	return nil
 }
 
+// cmdNext prints the ready tasks tied for first on status and priority. A
+// fixed cap would cut a tie by age and pass that off as a ranking. Scripts
+// can't see what was left out, so -rec prints every ready task.
 func cmdNext(d *db, args []string, out io.Writer) error {
 	fl := newFlags("next")
-	raw := fl.Bool("rec", false, "print raw recutils records")
+	raw := fl.Bool("rec", false, "print every ready task, as raw recutils records")
 	if err := parseFlags(fl, args); err != nil {
 		return err
 	}
-	printList(out, d.ready(), *raw)
+	ready := d.ready()
+	if *raw {
+		printRecords(out, ready)
+		return nil
+	}
+	top := where(ready, func(t record) bool {
+		return t.status() == ready[0].status() && d.urgency(t) == d.urgency(ready[0])
+	})
+	printTasks(out, top)
+	if more := len(ready) - len(top); more > 0 {
+		fmt.Fprintf(out, "(%d more ready: ptah ls)\n", more)
+	}
 	return nil
 }
 
@@ -556,14 +574,6 @@ func cmdRm(d *db, args []string, out io.Writer) error {
 	}
 
 	return d.apply(d.removeSteps(doomed), out)
-}
-
-func printList(out io.Writer, tasks []record, raw bool) {
-	if raw {
-		printRecords(out, tasks)
-		return
-	}
-	printTasks(out, tasks)
 }
 
 // printRecords writes tasks in recutils format, for scripts: unlike the

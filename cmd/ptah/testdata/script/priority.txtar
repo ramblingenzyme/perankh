@@ -6,8 +6,8 @@ let urgent ptah add -P P0 urgent
 let started ptah add started
 ptah mv $started Doing
 # Started work first whatever its priority, then most urgent, unset last.
-ptah next
-stdout \A$started.*\n$urgent.*\n$low.*\n$plain.*\n\z
+ptah next -rec
+stdout '(?s)Id: '$started'\n.*\nId: '$urgent'\n.*\nId: '$low'\n.*\nId: '$plain'\n'
 ptah search -P P3
 stdout \A$low.*\n\z
 ptah set $urgent -P ''
@@ -22,8 +22,8 @@ cp stdout tasks.rec
 let low ptah add -P 20 low
 let high ptah add -P 90 high
 let plain ptah add plain
-ptah next
-stdout \A$high.*\n$low.*\n$plain.*\n\z
+ptah next -rec
+stdout '(?s)Id: '$high'\n.*\nId: '$low'\n.*\nId: '$plain'\n'
 ! ptah add -P 0 x
 stderr '\(1-100, 100 most urgent\)'
 ! ptah add -P 101 x
@@ -41,5 +41,5 @@ grep '^#   Priority +1-100, 100 most urgent; once$' guide
 
 # Without the directive the low end is most urgent, as P0 is.
 exec sed -i '/^%ptah_urgent/d' tasks.rec
-ptah next
-stdout \A$low.*\n$high.*\n$plain.*\n\z
+ptah next -rec
+stdout '(?s)Id: '$low'\n.*\nId: '$high'\n.*\nId: '$plain'\n'

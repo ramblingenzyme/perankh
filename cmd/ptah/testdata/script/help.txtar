@@ -58,10 +58,10 @@ stderr '\Ausage: ptah show \[-rec\] <id>\na task, its relations and notes\n'
 cd ..
 
 ptah next -h
-stderr '\Ausage: ptah next \[-rec\]\ntasks ready to work on, started ones first\n'
+stderr '\Ausage: ptah next \[-rec\]\nmost urgent ready tasks, started ones first\n'
 cd project
 ptah next -h
-stderr '\Ausage: ptah next \[-rec\]\ntasks ready to work on, started ones first\n'
+stderr '\Ausage: ptah next \[-rec\]\nmost urgent ready tasks, started ones first\n'
 cd ..
 
 ptah tree -h
