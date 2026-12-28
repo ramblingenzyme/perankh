@@ -34,7 +34,7 @@ func TestRun(t *testing.T) {
 		out  string
 		err  string
 	}{
-		{nil, "", "usage: tool <command> [args]\n       tool -v | --version\n\n  echo text  print text\n  fail       always fail\n\ntext is anything"},
+		{nil, "", "usage: tool <command> [args]\n\n  echo text  print text\n  fail       always fail\n\ntext is anything\nRun tool -v for its version."},
 		{[]string{"nope"}, "", "unknown command \"nope\"\nusage: tool <command>"},
 		{[]string{"echo", "-h"}, "", "usage: tool echo text\nprint text"},
 		{[]string{"echo", "--help"}, "", "usage: tool echo text\nprint text"},
@@ -56,8 +56,33 @@ func TestRun(t *testing.T) {
 			t.Errorf("Run(%q) = %v, want an error starting %q", c.args, err, c.err)
 		}
 	}
-	if err := tool("").Run(nil, io.Discard); strings.HasSuffix(err.Error(), "\n") || !strings.HasSuffix(err.Error(), "always fail") {
-		t.Errorf("usage without a footer should end at the last command:\n%q", err)
+	if err := tool("").Run(nil, io.Discard); !strings.HasSuffix(err.Error(), "always fail\n\nRun tool -v for its version.") {
+		t.Errorf("usage without a footer should go from the last command to the version line:\n%q", err)
+	}
+}
+
+func TestUsageMergesAlike(t *testing.T) {
+	alike := &Tool{Name: "tool", Commands: []Command{
+		{Name: "on", Args: "id", Summary: "switch"},
+		{Name: "off", Args: "id", Summary: "switch"},
+		{Name: "all", Args: "", Summary: "switch"},
+		{Name: "show", Args: "", Summary: "print"},
+	}}
+	want := "  on|off id  switch\n  all        switch\n  show       print\n\nRun tool -v for its version."
+	if err := alike.Run(nil, io.Discard); !strings.HasSuffix(err.Error(), "\n\n"+want) {
+		t.Errorf("usage should merge only neighbours with the same arguments and summary:\n%v", err)
+	}
+}
+
+func TestUsageGroups(t *testing.T) {
+	grouped := &Tool{Name: "tool", Commands: []Command{
+		{Group: "See", Name: "show", Args: "id", Summary: "print"},
+		{Name: "ls", Summary: "list"},
+		{Group: "Change", Name: "remove", Args: "id", Summary: "delete"},
+	}}
+	want := "See:\n  show id    print\n  ls         list\n\nChange:\n  remove id  delete\n\nRun tool -v for its version."
+	if err := grouped.Run(nil, io.Discard); !strings.HasSuffix(err.Error(), "\n\n"+want) {
+		t.Errorf("usage should head each group and align all of them alike:\n%v", err)
 	}
 }
 
@@ -65,7 +90,7 @@ func TestRunWithFlags(t *testing.T) {
 	flagged := tool("")
 	flagged.Flags = true
 	for _, c := range []struct{ args, want string }{
-		{"", "usage: tool <command> [flags] [args]\n       tool -v | --version\n\n  echo text"},
+		{"", "usage: tool <command> [flags] [args]\n\n  echo text"},
 		{"echo", "usage: tool echo text\ntool echo -h for details"},
 		{"fail -h", "failed"},
 	} {
@@ -80,6 +105,16 @@ func TestVersion(t *testing.T) {
 		var out strings.Builder
 		if err := tool("").Run([]string{arg}, &out); err != nil || len(strings.Fields(out.String())) < 2 || !strings.HasPrefix(out.String(), "tool ") {
 			t.Errorf("Run(%q) = %v, printed %q, want the tool's name and version", arg, err, out.String())
+		}
+	}
+}
+
+func TestHelp(t *testing.T) {
+	want := tool("text is anything").Run(nil, io.Discard).Error() + "\n"
+	for _, arg := range []string{"-h", "-help", "--help"} {
+		var out strings.Builder
+		if err := tool("text is anything").Run([]string{arg}, &out); err != nil || out.String() != want {
+			t.Errorf("Run(%q) = %v, printed %q, want %q", arg, err, out.String(), want)
 		}
 	}
 }

@@ -11,15 +11,16 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"text/tabwriter"
 	"text/template"
 )
 
 // Command is one row of a tool's table. Args is its argument line as usage
-// shows it, like "<adr> title"; Summary says what it does.
+// shows it, like "<adr> title"; Summary says what it does. Neighbours with the
+// same Args and Summary share a line in the command list, as "link|unlink".
+// Group, set on the first command of a group, is the heading above it there.
 type Command struct {
-	Name, Args, Summary string
-	Run                 func(args []string, out io.Writer) error
+	Group, Name, Args, Summary string
+	Run                        func(args []string, out io.Writer) error
 }
 
 // ErrUsage makes the tool print a command's usage line instead of an error,
@@ -48,7 +49,7 @@ func (t *Tool) Main() int {
 }
 
 // Run runs the command args[0] names with the rest of args, or prints the
-// version for -v or --version. With no arguments or an unknown command, the error
+// version for -v or --version, or every command for -h or --help. With no arguments or an unknown command, the error
 // lists every command.
 func (t *Tool) Run(args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -58,6 +59,10 @@ func (t *Tool) Run(args []string, out io.Writer) error {
 		fmt.Fprintln(out, t.Name, version())
 		return nil
 	}
+	if IsHelp(args[0]) {
+		fmt.Fprintln(out, t.usage())
+		return nil
+	}
 	i := slices.IndexFunc(t.Commands, func(c Command) bool { return c.Name == args[0] })
 	if i < 0 {
 		return fmt.Errorf("unknown command %q\n%s", args[0], t.usage())
@@ -65,7 +70,7 @@ func (t *Tool) Run(args []string, out io.Writer) error {
 	c := t.Commands[i]
 	// With no flags, "release -h" would otherwise release version -h. Only
 	// the first argument counts, so free text, like a title, can mention -h.
-	if !t.Flags && len(args) > 1 && slices.Contains([]string{"-h", "-help", "--help"}, args[1]) {
+	if !t.Flags && len(args) > 1 && IsHelp(args[1]) {
 		return errors.New(t.Help(c.Name))
 	}
 	err := c.Run(args[1:], out)
@@ -77,6 +82,11 @@ func (t *Tool) Run(args []string, out io.Writer) error {
 		return errors.New(line)
 	}
 	return err
+}
+
+// IsHelp reports whether arg asks for help, in any spelling package flag takes.
+func IsHelp(arg string) bool {
+	return slices.Contains([]string{"-h", "-help", "--help"}, arg)
 }
 
 // Help is the named command's usage line and summary.
@@ -107,16 +117,37 @@ func (t *Tool) usage() string {
 	if t.Flags {
 		flags = "[flags] "
 	}
-	fmt.Fprintf(&b, "usage: %s <command> %s[args]\n       %s -v | --version\n\n", t.Name, flags, t.Name)
-	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	for _, c := range t.Commands {
-		fmt.Fprintf(w, "  %s %s\t%s\n", c.Name, c.Args, c.Summary)
+	fmt.Fprintf(&b, "usage: %s <command> %s[args]\n\n", t.Name, flags)
+	// Not a tabwriter: a heading would end its columns, and each group would
+	// line up on its own.
+	type row struct{ group, usage, summary string }
+	var rows []row
+	width := 0
+	for i := 0; i < len(t.Commands); {
+		c := t.Commands[i]
+		names := []string{c.Name}
+		for i++; i < len(t.Commands) && t.Commands[i].Group == "" && t.Commands[i].Args == c.Args && t.Commands[i].Summary == c.Summary; i++ {
+			names = append(names, t.Commands[i].Name)
+		}
+		usage := strings.TrimSpace(strings.Join(names, "|") + " " + c.Args)
+		rows = append(rows, row{c.Group, usage, c.Summary})
+		width = max(width, len(usage))
 	}
-	w.Flush()
+	for i, r := range rows {
+		if r.group != "" {
+			if i > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString(r.group + ":\n")
+		}
+		fmt.Fprintf(&b, "  %-*s  %s\n", width, r.usage, r.summary)
+	}
+	b.WriteString("\n")
 	if t.Footer != "" {
-		b.WriteString("\n" + t.Footer)
+		b.WriteString(t.Footer + "\n")
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	fmt.Fprintf(&b, "Run %s -v for its version.", t.Name)
+	return b.String()
 }
 
 // Count phrases n of noun, adding an s unless n is 1: "1 problem", "3 ADRs".

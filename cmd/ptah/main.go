@@ -44,26 +44,26 @@ const (
 var app cli.Tool
 
 func init() {
-	app = cli.Tool{Name: "ptah", Flags: true, Footer: "ptah <command> -h for a command's flags.", Commands: []cli.Command{
-		{Name: "init", Args: "", Summary: "create tasks.rec in the current directory", Run: over(noDB, flagless("init", 0, 0, cmdInit))},
-		{Name: "onboard", Args: "", Summary: "steps for an agent setting up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
-		{Name: "prime", Args: "", Summary: "agent briefing: workflow, work in progress, goals", Run: over(readDB, flagless("prime", 0, 0, cmdPrime))},
-		{Name: "ls", Args: "[-a] [id]", Summary: "goals and what they need; filter with ptah search", Run: over(readDB, cmdTree("ls"))},
-		{Name: "tree", Args: "[-a] [id]", Summary: "same as ls", Run: over(readDB, cmdTree("tree"))},
-		{Name: "search", Args: "[flags] [text]", Summary: "flat list of open tasks that match; -a for all", Run: over(readDB, cmdSearch)},
-		{Name: "show", Args: "[-rec] <id>", Summary: "a task, its relations and notes", Run: over(readDB, cmdShow)},
-		{Name: "next", Args: "[-rec]", Summary: "most urgent ready tasks, started ones first", Run: over(readDB, cmdNext)},
-		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
-		{Name: "start", Args: "<id>", Summary: "mark a task started, e.g. Doing", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
-		{Name: "close", Args: "<id> [note]", Summary: "mark a task done, e.g. Done, with optional note", Run: over(writeDB, flagless("close", 1, -1, cmdClose))},
-		{Name: "mv", Args: "<id> <status>", Summary: "set a task's status, e.g. WontDo", Run: over(writeDB, flagless("mv", 2, 2, cmdMv))},
-		{Name: "set", Args: "<id> [flags] [title]", Summary: "change fields; an empty value clears one", Run: over(writeDB, cmdSet)},
-		{Name: "note", Args: "<id> text", Summary: "append a dated note to a task", Run: over(writeDB, flagless("note", 2, -1, cmdNote))},
-		{Name: "edit", Args: "<id>", Summary: "edit a task in $VISUAL or $EDITOR", Run: over(readDB, flagless("edit", 1, 1, cmdEdit))},
-		{Name: "link", Args: "<id> <relation> <id>", Summary: "link tasks: parent, blocked-by or related", Run: over(writeDB, flagless("link", 3, 3, cmdLink))},
-		{Name: "unlink", Args: "<id> <relation> <id>", Summary: "remove a link", Run: over(writeDB, flagless("unlink", 3, 3, cmdUnlink))},
-		{Name: "rm", Args: "[-r] <id>", Summary: "delete a task and links to it; -r its subtree", Run: over(readDB, cmdRm)},
-		{Name: "fix", Args: "[-write]", Summary: "report problems; -write repairs what it can", Run: over(noDB, cmdFix)},
+	app = cli.Tool{Name: "ptah", Flags: true, Footer: "Run ptah <command> -h for a command's flags.", Commands: []cli.Command{
+		{Group: "Project", Name: "init", Args: "", Summary: "create tasks.rec in the current directory", Run: over(noDB, flagless("init", 0, 0, cmdInit))},
+		{Name: "onboard", Args: "", Summary: "print the steps for an agent to set up ptah here", Run: over(noDB, flagless("onboard", 0, 0, cmdOnboard))},
+		{Name: "fix", Args: "[-write]", Summary: "check tasks.rec; -write repairs what it can", Run: over(noDB, cmdFix)},
+		{Group: "View", Name: "prime", Args: "", Summary: "brief an agent: workflow, work in progress, goals", Run: over(readDB, flagless("prime", 0, 0, cmdPrime))},
+		{Name: "ls", Args: "[-a] [id]", Summary: "open tasks as a tree; to filter, use ptah search", Run: over(readDB, cmdTree("ls"))},
+		{Name: "tree", Args: "[-a] [id]", Summary: "open tasks as a tree; to filter, use ptah search", Run: over(readDB, cmdTree("tree"))},
+		{Name: "search", Args: "[flags] [text]", Summary: "find open tasks by text, label, date and more", Run: over(readDB, cmdSearch)},
+		{Name: "show", Args: "[-rec] <id>", Summary: "show a task with its links and notes", Run: over(readDB, cmdShow)},
+		{Name: "next", Args: "[-rec]", Summary: "what to work on now: started, then most urgent", Run: over(readDB, cmdNext)},
+		{Group: "Progress", Name: "start", Args: "<id>", Summary: "mark a task started", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
+		{Name: "close", Args: "<id> [note]", Summary: "mark a task done, with an optional note", Run: over(writeDB, flagless("close", 1, -1, cmdClose))},
+		{Name: "mv", Args: "<id> <status>", Summary: "set a task's status, such as WontDo", Run: over(writeDB, flagless("mv", 2, 2, cmdMv))},
+		{Name: "note", Args: "<id> text", Summary: "add a dated note to a task", Run: over(writeDB, flagless("note", 2, -1, cmdNote))},
+		{Group: "Edit", Name: "add", Args: "[flags] title", Summary: "create a task and print its ID", Run: over(writeDB, cmdAdd)},
+		{Name: "set", Args: "<id> [flags] [title]", Summary: "change a task's fields; an empty value clears one", Run: over(writeDB, cmdSet)},
+		{Name: "edit", Args: "<id>", Summary: "open a task in $VISUAL or $EDITOR", Run: over(readDB, flagless("edit", 1, 1, cmdEdit))},
+		{Name: "link", Args: "<id> <rel> <id>", Summary: "link or unlink; <rel>: parent|blocked-by|related", Run: over(writeDB, flagless("link", 3, 3, cmdLink))},
+		{Name: "unlink", Args: "<id> <rel> <id>", Summary: "link or unlink; <rel>: parent|blocked-by|related", Run: over(writeDB, flagless("unlink", 3, 3, cmdUnlink))},
+		{Name: "rm", Args: "[-r] <id>", Summary: "delete a task and its links; -r: its subtree too", Run: over(readDB, cmdRm)},
 	}}
 }
 
@@ -80,7 +80,7 @@ func over(a access, run command) func([]string, io.Writer) error {
 		if _, err := exec.LookPath("recsel"); err != nil {
 			return errors.New("GNU recutils not found on PATH")
 		}
-		if len(args) > 0 && slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+		if len(args) > 0 && cli.IsHelp(args[0]) {
 			return run(helpDB(), args, out)
 		}
 		if a == writeDB {
