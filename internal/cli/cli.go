@@ -15,7 +15,7 @@ import (
 )
 
 // Command is one row of a tool's table. Args is its argument line as usage
-// shows it, like "<adr> title"; Summary says what it does. Neighbours with the
+// shows it, like "<adr> <title>" or "[version]"; Summary says what it does. Neighbours with the
 // same Args and Summary share a line in the command list, as "link|unlink".
 // Group, set on the first command of a group, is the heading above it there.
 type Command struct {

@@ -9,7 +9,7 @@ per change means branches never conflict over the changelog.
    thoth's default, {{.default}}, and ask the user what to change.
    The file also keeps changes/ in git once a release empties it{{end}}
 2. Run thoth check. If CHANGELOG.md has an Unreleased section, move each of
-   its entries into changes/ with thoth add <category> <bump> text, then
+   its entries into changes/ with thoth add <category> <bump> <text>, then
    delete it
 3. Have agents load the workflow at session start. Show the user the change
    before making it.

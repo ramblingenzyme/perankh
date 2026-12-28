@@ -20,7 +20,7 @@ func (p *project) check() ([]string, error) {
 		return nil, err
 	}
 	if cl.unreleased > 0 {
-		problems = append(problems, fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> text, then delete the section", files.Display(cl.path), cl.unreleased))
+		problems = append(problems, fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> <text>, then delete the section", files.Display(cl.path), cl.unreleased))
 	}
 	for i, r := range cl.releases {
 		at := fmt.Sprintf("%s:%d", files.Display(cl.path), r.line)

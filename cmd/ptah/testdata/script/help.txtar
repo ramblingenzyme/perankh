@@ -72,10 +72,10 @@ stderr '\Ausage: ptah tree \[-a\] \[id\]\nopen tasks as a tree; to filter, use p
 cd ..
 
 ptah add -h
-stderr '\Ausage: ptah add \[flags\] title\ncreate a task and print its ID\n'
+stderr '\Ausage: ptah add \[flags\] <title>\ncreate a task and print its ID\n'
 cd project
 ptah add -h
-stderr '\Ausage: ptah add \[flags\] title\ncreate a task and print its ID\n'
+stderr '\Ausage: ptah add \[flags\] <title>\ncreate a task and print its ID\n'
 cd ..
 
 ptah start -h
@@ -107,10 +107,10 @@ stderr '\Ausage: ptah set <id> \[flags\] \[title\]\nchange a task.s fields; an e
 cd ..
 
 ptah note -h
-stderr '\Ausage: ptah note <id> text\nadd a dated note to a task\n'
+stderr '\Ausage: ptah note <id> <text>\nadd a dated note to a task\n'
 cd project
 ptah note -h
-stderr '\Ausage: ptah note <id> text\nadd a dated note to a task\n'
+stderr '\Ausage: ptah note <id> <text>\nadd a dated note to a task\n'
 cd ..
 
 ptah edit -h

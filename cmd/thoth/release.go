@@ -75,7 +75,7 @@ func (p *project) preview(version string, out io.Writer) error {
 // what would be written.
 func (p *project) plan(version string) (string, *changelog, error) {
 	if len(p.changes) == 0 {
-		return "", nil, errors.New("no unreleased changes to release; record one with thoth add <category> <bump> text")
+		return "", nil, errors.New("no unreleased changes to release; record one with thoth add <category> <bump> <text>")
 	}
 	problems, err := p.check()
 	if err != nil {

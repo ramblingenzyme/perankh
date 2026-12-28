@@ -20,7 +20,7 @@ import (
 var tool = cli.Tool{
 	Name: "thoth",
 	Commands: []cli.Command{
-		{Name: "add", Args: "<category> <bump> text", Summary: "write an unreleased change, print its path", Run: overProject(3, -1, cmdAdd)},
+		{Name: "add", Args: "<category> <bump> <text>", Summary: "write an unreleased change, print its path", Run: overProject(3, -1, cmdAdd)},
 		{Name: "ls", Args: "", Summary: "list unreleased changes by category", Run: overProject(0, 0, cmdLs)},
 		{Name: "release", Args: "[-n] [version]", Summary: "move unreleased changes into CHANGELOG.md; without a version, bump the newest; with -n, print the section without writing",
 			Run: cmdRelease},

@@ -1,7 +1,7 @@
 mkdir .git changes
 thoth add fixed patch A bug
 thoth prime
-stdout 'thoth add <category> <bump> text'
+stdout 'thoth add <category> <bump> <text>'
 stdout 'Only the user releases'
 stdout 'deprecated  features that still work but will be removed'
 stdout '# Unreleased changes\nNext release: blocked; thoth release says: CHANGELOG.md has no release to bump from'
