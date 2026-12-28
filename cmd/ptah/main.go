@@ -53,8 +53,6 @@ func init() {
 		{Name: "search", Args: "[flags] [text]", Summary: "flat list of open tasks that match; -a for all", Run: over(readDB, cmdSearch)},
 		{Name: "show", Args: "[-rec] <id>", Summary: "a task, its relations and notes", Run: over(readDB, cmdShow)},
 		{Name: "next", Args: "[-rec]", Summary: "most urgent ready tasks, started ones first", Run: over(readDB, cmdNext)},
-		{Name: "board", Args: "[flags]", Summary: "kanban board; closed statuses share a column", Run: over(readDB, cmdBoard)},
-		{Name: "graph", Args: "[-a]", Summary: "the task graph in graphviz DOT; pipe to dot -Tsvg", Run: over(readDB, cmdGraph)},
 		{Name: "add", Args: "[flags] title", Summary: "add a task, print its ID", Run: over(writeDB, cmdAdd)},
 		{Name: "start", Args: "<id>", Summary: "mark a task started, e.g. Doing", Run: over(writeDB, flagless("start", 1, 1, cmdStart))},
 		{Name: "close", Args: "<id> [note]", Summary: "mark a task done, e.g. Done, with optional note", Run: over(writeDB, flagless("close", 1, -1, cmdClose))},
@@ -177,21 +175,14 @@ func cmdInit(*db, []string, io.Writer) error {
 // and that pass every filter; with neither, every open task.
 func cmdSearch(d *db, args []string, out io.Writer) error {
 	fl := newFlags("search")
-	all := fl.Bool("a", false, "include closed tasks")
-	status := fl.String("s", "", choices("only this status", strings.Join(d.statuses, ", "))+", closed or not")
 	f := filterFlags(fl, d)
 	raw := fl.Bool("rec", false, "print raw recutils records")
 	f.q = strings.Join(parseInterspersed(fl, args), " ")
-	if err := errors.Join(oneOf("status", *status, d.statuses), f.check(d)); err != nil {
+	if err := f.check(d); err != nil {
 		return err
 	}
 
-	tasks := where(d.tasks, func(t record) bool {
-		if *status != "" {
-			return t.status() == *status && f.match(t)
-		}
-		return (*all || !d.isClosed(t.status())) && f.match(t)
-	})
+	tasks := where(d.tasks, func(t record) bool { return f.match(d, t) })
 	d.sortByStatusPriority(tasks)
 
 	if *raw {

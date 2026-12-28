@@ -50,7 +50,6 @@ ptah ls                           # goals and what they need; or ptah tree
 ptah search login                 # flat list of matches; -h for filters
 ptah show k7m2                    # a task, its relations and notes
 ptah next                         # the most urgent tasks ready to work on
-ptah board                        # kanban
 
 ptah start k7m2                   # to Doing
 ptah note k7m2 "stuck on CORS"    # dated note

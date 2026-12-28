@@ -9,7 +9,7 @@ laid out, and [`docs/adr/`](docs/adr/) for why.
 
 ## Build and test
 
-- Needs GNU recutils and git on `PATH`; graphviz (`dot`) is optional.
+- Needs GNU recutils and git on `PATH`.
   Unix-like systems only.
 - Test: `go test -count=1 ./...`. `-count=1` because the tests shell out to
   recutils and git, which Go's test cache doesn't track.

@@ -75,7 +75,7 @@ func cmdPrime(d *db, _ []string, out io.Writer) error {
 	for _, g := range goals {
 		tp.add(g)
 	}
-	tp.print(out, gutter(tp.tasks()))
+	tp.print(out)
 	return nil
 }
 
@@ -110,7 +110,8 @@ const (
 // and latest notes indented: what a session needs to resume it, pointing at
 // ptah show for the rest.
 func (d *db) printBrief(out io.Writer, t record) {
-	fmt.Fprintf(out, "%s  %s\n", t.title(), d.meta(t))
+	state := where([]string{t.id(), t.status(), t.priority(), t.typ()}, func(s string) bool { return s != "" })
+	fmt.Fprintf(out, "%s  %s\n", t.title(), strings.Join(state, " · "))
 	desc, rest, _ := strings.Cut(t.description(), "\n")
 	notes := t.notes()
 	recent := notes[max(0, len(notes)-primeNotes):]

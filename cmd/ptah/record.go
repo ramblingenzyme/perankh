@@ -125,9 +125,6 @@ func recDate(t record, name string) time.Time {
 	return time.Time{}
 }
 
-// closedAt is zero for undated closes, from before ptah stamped Closed.
-func closedAt(t record) time.Time { return recDate(t, "Closed") }
-
 // noteDateFormat leads each note: sortable, and short enough to read inline.
 const noteDateFormat = "2006-01-02 15:04"
 
@@ -163,11 +160,11 @@ func (r record) related() []string { return r.all("Related") }
 
 func (r record) notes() []string { return r.all("Note") }
 
-const textFilter = "use ptah search <text>, or -q on board"
+const textFilter = "use ptah search <text>"
 
 // ownFields maps each field ptah gives meaning to onto where to go instead
-// of a generic -f: set says how to change it, filter how search and
-// board select it. One table, so a new own field can't get one hint and not the
+// of a generic -f: set says how to change it, filter how search
+// selects it. One table, so a new own field can't get one hint and not the
 // other.
 var ownFields = map[string]struct{ set, filter string }{
 	"Id":          {"IDs never change", "IDs are positional on show, mv and rm"},

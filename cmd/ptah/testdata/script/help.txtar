@@ -71,20 +71,6 @@ ptah tree -h
 stderr '\Ausage: ptah tree \[-a\] \[id\]\nsame as ls\n'
 cd ..
 
-ptah board -h
-stderr '\Ausage: ptah board \[flags\]\nkanban board; closed statuses share a column\n'
-cd project
-ptah board -h
-stderr '\Ausage: ptah board \[flags\]\nkanban board; closed statuses share a column\n'
-cd ..
-
-ptah graph -h
-stderr '\Ausage: ptah graph \[-a\]\nthe task graph in graphviz DOT; pipe to dot -Tsvg\n'
-cd project
-ptah graph -h
-stderr '\Ausage: ptah graph \[-a\]\nthe task graph in graphviz DOT; pipe to dot -Tsvg\n'
-cd ..
-
 ptah add -h
 stderr '\Ausage: ptah add \[flags\] title\nadd a task, print its ID\n'
 cd project

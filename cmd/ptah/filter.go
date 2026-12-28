@@ -9,10 +9,12 @@ import (
 	"time"
 )
 
-// filter is the task selection search and board share.
+// filter is search's task selection.
 type filter struct {
+	all                       bool
+	status                    string // set, it overrides all
 	typ, parent, priority     string
-	q                         string // search's argument, board's -q
+	q                         string // text in the title or description
 	labels                    listFlag
 	fields                    fieldFilter
 	created, closed           string
@@ -21,6 +23,8 @@ type filter struct {
 
 func filterFlags(fl *flag.FlagSet, d *db) *filter {
 	f := &filter{}
+	fl.BoolVar(&f.all, "a", false, "include closed tasks")
+	fl.StringVar(&f.status, "s", "", choices("only this status", strings.Join(d.statuses, ", "))+", closed or not")
 	fl.StringVar(&f.typ, "t", "", choices("only this type", strings.Join(d.types, ", ")))
 	fl.Var(&f.labels, "l", "only tasks with this label (repeatable: all must match)")
 	fl.StringVar(&f.parent, "p", "", "only direct children of this task")
@@ -40,25 +44,20 @@ func (f *filter) check(d *db) error {
 	}
 	f.createdRange, createdErr = parseRange("-created", f.created)
 	f.closedRange, closedErr = parseRange("-closed", f.closed)
-	return errors.Join(oneOf("type", f.typ, d.types), d.checkPriority(f.priority), parentErr,
+	return errors.Join(oneOf("status", f.status, d.statuses), oneOf("type", f.typ, d.types), d.checkPriority(f.priority), parentErr,
 		d.checkFieldFilter(f.fields), createdErr, closedErr)
 }
 
-func (f *filter) match(t record) bool {
-	return (f.typ == "" || t.typ() == f.typ) &&
+func (f *filter) match(d *db, t record) bool {
+	return (t.status() == f.status || f.status == "" && (f.all || !d.isClosed(t.status()))) &&
+		(f.typ == "" || t.typ() == f.typ) &&
 		(f.parent == "" || t.parent() == f.parent) &&
 		(f.priority == "" || t.priority() == f.priority) &&
-		(f.q == "" || containsFold(t.title()+"\n"+t.description(), f.q)) &&
+		strings.Contains(strings.ToLower(t.title()+"\n"+t.description()), strings.ToLower(f.q)) &&
 		!slices.ContainsFunc(f.labels, func(l string) bool { return !slices.Contains(t.labels(), l) }) &&
 		f.fields.match(t) &&
 		f.createdRange.has(t, "Created") &&
 		f.closedRange.has(t, "Closed")
-}
-
-// containsFold reports whether s holds substr, ignoring case. Go's
-// strings.ContainsFold isn't a thing, so lowercase both.
-func containsFold(s, substr string) bool {
-	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
 
 // fieldFilter is -f's Name=value list. Values under one name are alternatives

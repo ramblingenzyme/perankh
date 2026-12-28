@@ -17,15 +17,6 @@ cmpenv stdout want
 ptah tree -a $epic
 stdout '^'$done'  Done  Story    └─ shipped$'
 
-ptah graph
-cp stdout graph.dot
-# form is drawn inside its epic's box.
-stdout '(?s)subgraph "cluster_'$epic'".*"'$sub'" \[label=.*\n  \}\n  "'$bug'"'
-stdout '"'$bug'" -> "'$blocked'";'
-stdout 'billing &quot;v2&quot;'
-! stdout $done
-[exec:dot] exec dot -Tsvg graph.dot
-
 # A prerequisite shared by two branches prints in full once.
 rm tasks.rec
 ptah init

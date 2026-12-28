@@ -4,5 +4,5 @@ grep 'ToDo \(not started\)' tasks.rec
 let x ptah add x
 ptah mv $x Doing
 ! ptah mv $x started)
-ptah board -w 78
-! stdout '\(not'
+ptah search -h
+stderr '\(ToDo, Doing, Done, WontDo\)'

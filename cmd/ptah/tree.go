@@ -4,15 +4,10 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/ramblingenzyme/perankh/internal/cli"
 )
-
-// Views of the task graph. ls reads it as goals and what they need, in
-// text; graph hands it to graphviz, with Parent as nesting and BlockedBy as
-// arrows so the two kinds of edge never look alike.
 
 // cmdTree prints work as goals and what they need. Roots are tasks nothing
 // waits on; under each, its children, then its open blockers marked
@@ -35,25 +30,23 @@ func cmdTree(name string) command {
 				return err
 			}
 			tp.add(t)
-			tp.print(out, gutter(tp.tasks()))
-			return nil
-		}
-
-		roots := where(d.tasks, func(t record) bool {
-			return tp.shown(t.id()) && !tp.shown(t.parent()) && len(tp.waiters(t)) == 0
-		})
-		d.sortByStatusPriority(roots)
-		for _, r := range roots {
-			tp.add(r)
-		}
-		// Tasks only reachable through a cycle a merge left have no root; show
-		// them rather than drop them.
-		for _, t := range d.tasks {
-			if tp.shown(t.id()) && !tp.added[t.id()] {
-				tp.add(t)
+		} else {
+			roots := where(d.tasks, func(t record) bool {
+				return tp.shown(t.id()) && !tp.shown(t.parent()) && len(tp.waiters(t)) == 0
+			})
+			d.sortByStatusPriority(roots)
+			for _, r := range roots {
+				tp.add(r)
+			}
+			// Tasks only reachable through a cycle a merge left have no root;
+			// show them rather than drop them.
+			for _, t := range d.tasks {
+				if tp.shown(t.id()) && !tp.added[t.id()] {
+					tp.add(t)
+				}
 			}
 		}
-		tp.print(out, gutter(tp.tasks()))
+		tp.print(out)
 		return nil
 	}
 }
@@ -96,15 +89,12 @@ func (tp *treePrinter) waiters(t record) []record {
 // add draws the tree under root, below any added before it.
 func (tp *treePrinter) add(root record) { tp.walk(root, "", "") }
 
-func (tp *treePrinter) tasks() []record {
-	var ts []record
+func (tp *treePrinter) print(out io.Writer) {
+	var tasks []record
 	for _, l := range tp.lines {
-		ts = append(ts, l.task)
+		tasks = append(tasks, l.task)
 	}
-	return ts
-}
-
-func (tp *treePrinter) print(out io.Writer, columns func(record) string) {
+	columns := gutter(tasks)
 	for _, l := range tp.lines {
 		left := columns(l.task)
 		if l.repeat {
@@ -137,7 +127,7 @@ func (tp *treePrinter) walk(t record, lead, indent string) {
 	waitedOn := func(k record) bool {
 		return slices.ContainsFunc(kids, func(s record) bool { return slices.Contains(s.blockedBy(), k.id()) })
 	}
-	slices.SortStableFunc(kids, func(a, b record) int { return boolInt(waitedOn(b)) - boolInt(waitedOn(a)) })
+	kids = slices.Concat(where(kids, waitedOn), where(kids, func(k record) bool { return !waitedOn(k) }))
 	n := len(kids) + len(needs)
 	for i, k := range slices.Concat(kids, needs) {
 		rel := ""
@@ -171,16 +161,6 @@ func (tp *treePrinter) goals(t record) []record {
 		}
 	}
 	return roots
-}
-
-// meta is a task's ID and state, for views that lead with the title.
-func (d *db) meta(t record) string {
-	return dotted(t.id(), t.status(), t.priority(), t.typ())
-}
-
-// dotted joins the parts that aren't empty.
-func dotted(parts ...string) string {
-	return strings.Join(where(parts, func(p string) bool { return p != "" }), " · ")
 }
 
 // visible keeps open tasks and, so the hierarchy keeps its shape, closed

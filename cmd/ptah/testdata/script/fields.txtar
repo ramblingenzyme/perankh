@@ -30,7 +30,7 @@ stderr 'given twice'
 ptah show $x -rec
 cmp stdout rec
 
-# search and board filter by them. One name repeated is any-of; different names
+# search filters by them. One name repeated is any-of; different names
 # all must match; what could only match nothing is refused.
 cp base tasks.rec
 let be ptah add -f Area=backend -f Owner=sam be
@@ -47,9 +47,6 @@ ptah search -f Owner=nope
 ! stdout .
 ptah search -f Area=backend -f Area=frontend -f Owner=amy
 stdout \A$fe.*\n$both.*\n\z
-ptah board -w 60 -f Area=frontend
-stdout $fe
-! stdout $be|$both|$plain
 ! ptah search -f Area=fronted
 stderr 'unknown Area "fronted" \(one of: frontend backend\)'
 ! ptah search -f Status=Done
