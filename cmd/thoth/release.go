@@ -88,17 +88,20 @@ func (p *project) plan(version string) (string, error) {
 		if version, err = nextVersion(c.releases[0].version, p.pending()); err != nil {
 			return "", err
 		}
-	}
-	if _, _, ok := parseVersion(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
-		return "", fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
+	} else if !semver.MatchString(version) {
+		return "", fmt.Errorf("%q isn't a semantic version; use MAJOR.MINOR.PATCH like 1.4.0, with no leading v, optionally with a -pre-release suffix", version)
 	}
 	if i, ok := c.find(version); ok {
 		return "", fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
 	}
-	if len(c.releases) > 0 && older(version, c.releases[0].version) {
-		return "", fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
+	if len(c.releases) == 0 {
+		return version, nil
 	}
-	return version, nil
+	newest := c.releases[0].version
+	if !older(newest, version) {
+		return "", fmt.Errorf("%s isn't newer than %s, the newest release; pick a newer version, or run thoth release without one", version, newest)
+	}
+	return vStyle(newest, version), nil
 }
 
 // section renders the release in Keep a Changelog's format, with the major

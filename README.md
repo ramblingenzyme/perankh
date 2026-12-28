@@ -117,7 +117,8 @@ thoth check                                   # malformed changes, non-version h
 
 - **Versions.** The largest pending change sets the next version. Before 1.0,
   each counts one level lower: a major change takes 0.4.2 to 0.5.0. thoth
-  leaves going to 1.0 up to you.
+  leaves going to 1.0 up to you. A version you name has to be a semantic
+  version like 1.4.0, with no leading v.
 - **Breaking changes.** A release lists major changes first, in their own
   section, each labelled with its category.
 - **Categories.** Edit `changes/categories` to change them. The first

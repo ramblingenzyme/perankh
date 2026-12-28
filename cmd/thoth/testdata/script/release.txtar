@@ -19,7 +19,7 @@ stdout 'thoth notes 1.0.1 \| gh release create v1.0.1 --notes-file -'
 cmpenv CHANGELOG.md second
 
 thoth add fixed patch Another
-! thoth release v1.0.1
+! thoth release 1.0.1
 stderr 'already has a section'
 cp unreleased CHANGELOG.md
 ! thoth release 2.0.0

@@ -31,7 +31,7 @@ var tool = cli.Tool{
 	},
 	Footer: "<category> is one listed in changes/categories, by default:\n  " + strings.Join(coreCategories, ", ") +
 		"\n<bump> is major if it breaks something users rely on, minor if it adds\n  something, else patch" +
-		"\nWithout [version], release picks the next one from the largest <bump>.",
+		"\n[version] is a semantic version like 1.4.0, with no leading v.\nWithout it, release picks the next one from the largest <bump>.",
 }
 
 func main() {

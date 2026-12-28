@@ -4,7 +4,25 @@ cp CHANGELOG.md before
 stderr 'bullet.md: starts with a list marker'
 exec sed -i 's/^- //' changes/fixed/bullet.md
 ! thoth release 0.0.1
+# A version someone names has to be semver, with no v.
 ! thoth release foo
+stderr 'isn.t a semantic version'
+! thoth release v1.1.0
+stderr 'isn.t a semantic version'
+! thoth release 1.1
+stderr 'isn.t a semantic version'
+! thoth release 2
+stderr 'isn.t a semantic version'
+! thoth release 1.1.0.0
+stderr 'isn.t a semantic version'
+! thoth release 1.01.0
+stderr 'isn.t a semantic version'
+! thoth release 1.1.0-
+stderr 'isn.t a semantic version'
+! thoth release 1.1.0-a!b
+stderr 'isn.t a semantic version'
+! thoth release 1.1.0-01
+stderr 'isn.t a semantic version'
 cmp CHANGELOG.md before
 thoth release 1.0.1-rc.1
 thoth add fixed patch Another
@@ -13,12 +31,34 @@ thoth release 1.0.1
 # released is not: 1.0.1 is final.
 thoth add fixed patch Yet more
 ! thoth release 1.0.1-rc.2
-stderr 'is older than 1\.0\.1'
+stderr 'isn.t newer than 1\.0\.1'
+# Build metadata doesn't make a version newer.
+! thoth release 1.0.1+build.2
+stderr 'isn.t newer than 1\.0\.1'
+
+# Older headings needn't be semver, and a file whose headings carry a v keeps
+# it, though the version named doesn't.
+cp two-part CHANGELOG.md
+thoth release -n 1.3.0
+stdout '^## \[1\.3\.0\]'
+cp with-v CHANGELOG.md
+thoth release -n 1.3.0
+stdout '^## \[v1\.3\.0\]'
+thoth release -n
+stdout '^## \[v1\.2\.1\]'
 
 -- CHANGELOG.md --
 # Changelog
 
 ## [1.0.0] - 2026-01-01
+-- two-part --
+# Changelog
+
+## [1.2] - 2026-01-01
+-- with-v --
+# Changelog
+
+## [v1.2.0] - 2026-01-01
 -- changes/fixed/bullet.md --
 ---
 bump: patch

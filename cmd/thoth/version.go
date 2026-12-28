@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,13 @@ func (p *project) upcoming() string {
 	return fmt.Sprintf("Next release: %s (%s)", version, p.pending())
 }
 
+// semver is semver.org's own pattern. Only a version someone names has to
+// match it: headings already in a changelog just need an order, so one with
+// a 1.2 in its history still works.
+var semver = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)` +
+	`(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?` +
+	`(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$`)
+
 // nextVersion applies bump to version the way Cargo reads semver: before
 // 1.0, a major bump moves the minor number and anything smaller the patch,
 // so a project reaches 1.0 only when someone names it. A pre-release bumps
@@ -48,7 +56,7 @@ func nextVersion(version, bump string) (string, error) {
 	default:
 		n[2]++
 	}
-	return vStyle(version, fmt.Sprintf("%d.%d.%d", n[0], n[1], n[2])), nil
+	return fmt.Sprintf("%d.%d.%d", n[0], n[1], n[2]), nil
 }
 
 // older reports whether version a comes before b, on semver precedence:
