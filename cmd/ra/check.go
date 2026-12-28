@@ -58,33 +58,25 @@ var madrSections = []string{
 }
 
 // checkSections reports required MADR headings that are absent or appear out
-// of order in the body. Scans the body once, recording where each required
-// heading first appears.
+// of order in the body.
 func checkSections(a *adr) []string {
-	at := make([]int, len(madrSections))
-	for i := range at {
-		at[i] = -1
-	}
-	line := 0
-	for text := range strings.Lines(a.body) {
-		trimmed := strings.TrimRight(text, "\r\n")
-		for i, want := range madrSections {
-			if at[i] == -1 && trimmed == want {
-				at[i] = line
-			}
+	var found []string
+	for line := range strings.Lines(a.body) {
+		heading := strings.TrimRight(line, "\r\n")
+		if slices.Contains(madrSections, heading) && !slices.Contains(found, heading) {
+			found = append(found, heading)
 		}
-		line++
 	}
 
 	var problems []string
-	for i, sec := range madrSections {
-		if at[i] == -1 {
+	for _, sec := range madrSections {
+		if !slices.Contains(found, sec) {
 			problems = append(problems, fmt.Sprintf("no %q heading", sec))
 		}
 	}
-	for i := 1; i < len(at); i++ {
-		if at[i-1] != -1 && at[i] != -1 && at[i] < at[i-1] {
-			problems = append(problems, fmt.Sprintf("%q appears before %q", madrSections[i], madrSections[i-1]))
+	for i := 1; i < len(found); i++ {
+		if slices.Index(madrSections, found[i]) < slices.Index(madrSections, found[i-1]) {
+			problems = append(problems, fmt.Sprintf("%q appears before %q", found[i-1], found[i]))
 			break
 		}
 	}

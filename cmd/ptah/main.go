@@ -326,17 +326,13 @@ func cmdAdd(d *db, args []string, out io.Writer) error {
 	}
 	r := record{{"Id", id}, {"Title", title}, {"Status", d.statuses[0]}}
 	for _, f := range []field{{"Type", *typ}, {"Priority", *prio}, {"Parent", *parent}, {"Description", *desc}} {
-		if f.value != "" {
-			r = append(r, f)
-		}
+		r = r.with(f.name, f.value)
 	}
 	for _, l := range labels {
 		r = union(r, field{"Label", l})
 	}
 	for _, f := range userFields {
-		if f.value != "" {
-			r = append(r, f)
-		}
+		r = r.with(f.name, f.value)
 	}
 	for _, b := range blockers {
 		r = union(r, field{"BlockedBy", b})
@@ -424,7 +420,6 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 	for _, f := range userFields {
 		next = next.with(f.name, f.value)
 	}
-	var errs []error
 	fl.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "t":
@@ -435,12 +430,11 @@ func cmdSet(d *db, args []string, _ io.Writer) error {
 			next = next.with("Description", f.Value.String())
 		}
 	})
+	var errs []error
 	for _, l := range drop {
 		if !slices.Contains(t.labels(), l) {
 			errs = append(errs, fmt.Errorf("%s has no label %q", id, l))
 		}
-	}
-	for _, l := range drop {
 		next = next.without("Label", l)
 	}
 	for _, l := range add {
@@ -631,6 +625,11 @@ func union[S ~[]E, E comparable](s S, vs ...E) S {
 		}
 	}
 	return s
+}
+
+// minus returns a copy of s without the values drop holds.
+func minus[S ~[]E, E comparable](s, drop S) S {
+	return where(s, func(v E) bool { return !slices.Contains(drop, v) })
 }
 
 func printLines(out io.Writer, lines []string) {

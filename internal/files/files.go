@@ -54,16 +54,19 @@ func Create(path, content string) error {
 }
 
 // Up calls find on the working directory and each one above it until one
-// returns a path or an error. It returns "" if none does.
-func Up(find func(dir string) (string, error)) (string, error) {
+// returns a path or an error. If none does, the error is notFound.
+func Up(notFound error, find func(dir string) (string, error)) (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
 		path, err := find(dir)
-		if path != "" || err != nil || dir == filepath.Dir(dir) {
+		if path != "" || err != nil {
 			return path, err
+		}
+		if dir == filepath.Dir(dir) {
+			return "", notFound
 		}
 		dir = filepath.Dir(dir)
 	}

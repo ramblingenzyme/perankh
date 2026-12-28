@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -145,11 +146,7 @@ func merge3(base, ours, theirs recFile) (mergeResult, error) {
 	}
 
 	var b strings.Builder
-	header := ours.header
-	if header == "" {
-		header = theirs.header
-	}
-	if header != "" {
+	if header := cmp.Or(ours.header, theirs.header); header != "" {
 		b.WriteString(header + "\n\n")
 	}
 	desc, ok := pick3(base.desc, ours.desc, theirs.desc)
@@ -233,8 +230,7 @@ func pick3[S ~[]E, E comparable](base, ours, theirs S) (S, bool) {
 // mergeSet applies both sides' additions and removals; ours' order first.
 func mergeSet(base, ours, theirs []string) []string {
 	kept := where(ours, func(v string) bool { return !slices.Contains(base, v) || slices.Contains(theirs, v) })
-	added := where(theirs, func(v string) bool { return !slices.Contains(base, v) })
-	return union(kept, added...)
+	return union(kept, minus(theirs, base)...)
 }
 
 // renameCollisions gives a fresh ID to each task both branches created with

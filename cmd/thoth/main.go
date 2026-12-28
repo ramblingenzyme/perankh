@@ -49,7 +49,7 @@ func cmdAdd(p *project, args []string, out io.Writer) error {
 	if problems := c.problems(); len(problems) > 0 {
 		return fmt.Errorf("not written:\n  %s", strings.Join(problems, "\n  "))
 	}
-	path, err := p.add(c.category, c.bump, c.text)
+	path, err := p.add(c)
 	if err != nil {
 		return err
 	}
@@ -139,9 +139,5 @@ func cmdNotes(p *project, args []string, out io.Writer) error {
 }
 
 func cmdCheck(p *project, _ []string, out io.Writer) error {
-	problems, err := p.check()
-	if err != nil {
-		return err
-	}
-	return cli.Report(out, problems, cli.Count(len(p.changes), "unreleased change"))
+	return cli.Report(out, p.check(), cli.Count(len(p.changes), "unreleased change"))
 }

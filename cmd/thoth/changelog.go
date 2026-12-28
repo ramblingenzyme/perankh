@@ -42,15 +42,16 @@ func (p *project) changelogPath() string {
 	return filepath.Join(p.root, "CHANGELOG.md")
 }
 
-func (p *project) readChangelog() (*changelog, error) {
+func (p *project) loadChangelog() error {
 	b, err := os.ReadFile(p.changelogPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		b, err = []byte(newChangelog), nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return parseChangelog(p.changelogPath(), string(b)), nil
+	p.changelog = parseChangelog(p.changelogPath(), string(b))
+	return nil
 }
 
 func parseChangelog(path, content string) *changelog {
@@ -147,10 +148,7 @@ func (c *changelog) find(version string) (int, bool) {
 // --notes-file <(thoth notes 1.3.0). The version must already be released;
 // pending changes are not notes for a release that hasn't happened.
 func (p *project) notes(version string, out io.Writer) error {
-	cl, err := p.readChangelog()
-	if err != nil {
-		return err
-	}
+	cl := p.changelog
 	i, ok := cl.find(version)
 	if !ok {
 		return fmt.Errorf("%s has no released section for %s; release it first, or run thoth ls for what's pending", files.Display(cl.path), version)

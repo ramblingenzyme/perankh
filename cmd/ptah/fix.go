@@ -143,59 +143,50 @@ func dedupe(path string) (*db, []step, error) {
 	}
 	g := newGraph(tasks)
 
-	type placed struct {
-		pos int
-		step
-	}
-	var planned []placed
+	var steps []step
 	var blocked []string
-	for id, ps := range positions {
-		if len(ps) < 2 {
+	// Last position first: deleting a record shifts the ones after it.
+	for p, t := range slices.Backward(tasks) {
+		id := t.id()
+		ps := positions[id]
+		if len(ps) < 2 || p == ps[0] {
 			continue
 		}
 		if refs := g.linkedFrom(id); len(refs) > 0 {
-			blocked = append(blocked, fmt.Sprintf("duplicate ID %s is referenced by %s: rename one copy by hand",
+			blocked = union(blocked, fmt.Sprintf("duplicate ID %s is referenced by %s: rename one copy by hand",
 				id, strings.Join(refs, ", ")))
 			continue
 		}
-		for _, p := range ps[1:] {
-			n := fmt.Sprint(p)
-			if slices.Equal(tasks[p], tasks[ps[0]]) {
-				planned = append(planned, placed{p, step{"remove identical copy of " + id, func(tx *db) error {
-					_, err := tx.rec("recdel", "--force", "-n", n)
-					return err
-				}}})
-				continue
-			}
-			fresh, err := freshID(func(id string) bool { return len(positions[id]) > 0 })
-			if err != nil {
-				return nil, nil, err
-			}
-			positions[fresh] = []int{p}
-			what := fmt.Sprintf("rename duplicate %s → %s (%s)", id, fresh, tasks[p].title())
-			planned = append(planned, placed{p, step{what, func(tx *db) error {
-				_, err := tx.rec("recset", "--force", "-n", n, "-f", "Id", "-s", fresh)
+		n := fmt.Sprint(p)
+		if slices.Equal(t, tasks[ps[0]]) {
+			steps = append(steps, step{"remove identical copy of " + id, func(tx *db) error {
+				_, err := tx.rec("recdel", "--force", "-n", n)
 				return err
-			}}})
+			}})
+			continue
 		}
+		fresh, err := freshID(func(id string) bool { return len(positions[id]) > 0 })
+		if err != nil {
+			return nil, nil, err
+		}
+		positions[fresh] = []int{p}
+		what := fmt.Sprintf("rename duplicate %s → %s (%s)", id, fresh, t.title())
+		steps = append(steps, step{what, func(tx *db) error {
+			_, err := tx.rec("recset", "--force", "-n", n, "-f", "Id", "-s", fresh)
+			return err
+		}})
 	}
 	if len(blocked) > 0 {
 		slices.Sort(blocked)
 		return nil, nil, errors.New(strings.Join(blocked, "\n"))
 	}
-	if len(planned) == 0 {
+	if len(steps) == 0 {
 		return nil, nil, nil
 	}
 
 	s, err := readSchema(desc)
 	if err != nil {
 		return nil, nil, err
-	}
-	// Last position first: deleting a record shifts the ones after it.
-	slices.SortFunc(planned, func(a, b placed) int { return b.pos - a.pos })
-	steps := make([]step, len(planned))
-	for i, p := range planned {
-		steps[i] = p.step
 	}
 	return newDB(path, tasks, s), steps, nil
 }

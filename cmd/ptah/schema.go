@@ -265,14 +265,12 @@ func (s schema) userFields(args []string) ([]field, error) {
 	var errs []error
 	for _, a := range args {
 		name, value, ok := strings.Cut(a, "=")
+		err := s.checkUserField(name, ownFields[name].set)
 		switch {
 		case !ok:
 			errs = append(errs, fmt.Errorf("-f %q: want Name=value", a))
-		case ownFields[name].set != "":
-			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", name, ownFields[name].set))
-		case !slices.Contains(s.fields, name):
-			errs = append(errs, fmt.Errorf("-f %s: not in the schema (fields -f can set: %s); declare it in tasks.rec first, e.g. %%type: %s line",
-				name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), name))
+		case err != nil:
+			errs = append(errs, err)
 		case slices.ContainsFunc(fields, func(f field) bool { return f.name == name }):
 			errs = append(errs, fmt.Errorf("-f %s given twice", name))
 		default:
@@ -280,6 +278,19 @@ func (s schema) userFields(args []string) ([]field, error) {
 		}
 	}
 	return fields, errors.Join(errs...)
+}
+
+// checkUserField refuses a name -f can't take: one of ptah's own fields,
+// where instead says what to use, or one the schema doesn't declare.
+func (s schema) checkUserField(name, instead string) error {
+	if instead != "" {
+		return fmt.Errorf("-f %s: ptah's own field; %s", name, instead)
+	}
+	if !slices.Contains(s.fields, name) {
+		return fmt.Errorf("-f %s: not in the schema (fields -f accepts: %s); declare it in tasks.rec first, e.g. %%type: %s line",
+			name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), name)
+	}
+	return nil
 }
 
 // userFieldNames are the declared fields ptah only round-trips.
@@ -294,14 +305,12 @@ func (s schema) userFieldNames() []string {
 func (s schema) checkFieldFilter(ff fieldFilter) error {
 	var errs []error
 	for _, f := range ff {
+		err := s.checkUserField(f.name, ownFields[f.name].filter)
 		switch {
 		case f.value == "":
 			errs = append(errs, fmt.Errorf("-f %q: want Name=value", f.name))
-		case ownFields[f.name].filter != "":
-			errs = append(errs, fmt.Errorf("-f %s: ptah's own field; %s", f.name, ownFields[f.name].filter))
-		case !slices.Contains(s.fields, f.name):
-			errs = append(errs, fmt.Errorf("-f %s: not a field you can filter (filterable: %s); declare it in tasks.rec first, e.g. %%type: %s line",
-				f.name, cmp.Or(strings.Join(s.userFieldNames(), " "), "none"), f.name))
+		case err != nil:
+			errs = append(errs, err)
 		default:
 			errs = append(errs, oneOf(f.name, f.value, s.enum(f.name)))
 		}

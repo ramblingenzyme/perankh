@@ -23,12 +23,13 @@ const (
 	dbFile  = "tasks.rec"
 	recType = "Task"
 
-	// idClass is the one definition of what an ID may contain: freshID draws
-	// from it, and readSchema holds the schema's Id type to it, which is what
-	// keeps a quote out of any ID set splices. Lookalikes (0/o, 1/l/i) are
-	// left out so IDs survive being read aloud.
-	idClass = "a-hjkmnp-z2-9"
-	idLen   = 4
+	// idAlphabet is what freshID draws from, and idType is the same set as
+	// the regexp readSchema holds the schema's Id type to, which is what
+	// keeps a quote out of any ID set splices: change them together.
+	// Lookalikes (0/o, 1/l/i) are left out so IDs survive being read aloud.
+	idAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+	idLen      = 4
+	idType     = "regexp /^[a-hjkmnp-z2-9]{4}$/"
 )
 
 type db struct {
@@ -117,7 +118,7 @@ func lockDB() (unlock func(), err error) {
 // root: a tasks.rec above it belongs to some other project.
 func findDB() (string, error) {
 	none := fmt.Errorf("no %s here or in a parent directory up to the repository root (run ptah init)", dbFile)
-	path, err := files.Up(func(dir string) (string, error) {
+	return files.Up(none, func(dir string) (string, error) {
 		path := filepath.Join(dir, dbFile)
 		_, err := os.Stat(path)
 		if err == nil {
@@ -131,10 +132,6 @@ func findDB() (string, error) {
 		}
 		return "", nil
 	})
-	if path == "" && err == nil {
-		err = none
-	}
-	return path, err
 }
 
 func (d *db) task(id string) (record, error) {
@@ -256,7 +253,7 @@ func (d *db) transaction(fn func(tx *db) error) error {
 		if err != nil {
 			return err
 		}
-		if vs := newViolations(d.violations(d.tasks), d.violations(parseRecords(out))); len(vs) > 0 {
+		if vs := minus(d.violations(parseRecords(out)), d.violations(d.tasks)); len(vs) > 0 {
 			return errors.New(strings.Join(vs, "\n"))
 		}
 		return nil
@@ -314,28 +311,6 @@ func (d *db) replace(id string, r record) error {
 func (d *db) set(id string, args ...string) error {
 	_, err := d.rec("recset", slices.Concat([]string{"--verbose", "-e", "Id = '" + id + "'"}, args)...)
 	return err
-}
-
-var (
-	idType     = fmt.Sprintf("regexp /^[%s]{%d}$/", idClass, idLen)
-	idAlphabet = expandClass(idClass)
-)
-
-// expandClass lists the characters a regexp bracket class of single
-// characters and a-z ranges admits.
-func expandClass(class string) string {
-	var b []byte
-	for i := 0; i < len(class); i++ {
-		if i+2 < len(class) && class[i+1] == '-' {
-			for c := class[i]; c <= class[i+2]; c++ {
-				b = append(b, c)
-			}
-			i += 2
-		} else {
-			b = append(b, class[i])
-		}
-	}
-	return string(b)
 }
 
 // freshID draws random IDs until one isn't taken. Ten misses in a row means

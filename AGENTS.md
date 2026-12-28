@@ -52,8 +52,8 @@ are their whole interface, so their own tests call them directly, and keep
   place, and only its status line or links to a renumbered file. The prose
   is the user's.
 - thoth writes `CHANGELOG.md` only through `files.Write`, and only to add a
-  release's section above the others. A released section is never
-  rewritten: `check` compares it against its git tag.
+  release's section above the others. It never rewrites a released section;
+  that is a convention, not something `check` enforces.
 
 ## Text that explains ptah
 

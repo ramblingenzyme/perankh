@@ -46,7 +46,7 @@ type adr struct {
 const statusLink = `\[[^\]]*\]\([^)\s]+\)`
 
 var (
-	adrFile = regexp.MustCompile(`^(\d+)-.+\.md$`)
+	adrFile = regexp.MustCompile(`^\d+-.+\.md$`)
 	// MADR's status for a replaced decision: superseded by [ADR-0009](0009-use-postgres.md).
 	// The link target, not the label, says which ADR: two can share a number.
 	supersededBy = regexp.MustCompile(`^superseded by ` + statusLink + `$`)
@@ -72,7 +72,8 @@ func openSet() (*set, error) {
 // .adr-dir file, adr-tools' convention, names the directory relative to
 // itself; failing that, one of the usual directories counts, unless two do.
 func findDir() (string, error) {
-	dir, err := files.Up(func(dir string) (string, error) {
+	none := fmt.Errorf("no ADR directory here or above, either named in .adr-dir or at %s; create one at the repository root with mkdir -p %s, or write your directory's path into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
+	return files.Up(none, func(dir string) (string, error) {
 		marker := filepath.Join(dir, ".adr-dir")
 		if b, err := os.ReadFile(marker); err == nil {
 			named := strings.TrimSpace(string(b))
@@ -105,10 +106,6 @@ func findDir() (string, error) {
 		}
 		return "", nil
 	})
-	if dir == "" && err == nil {
-		err = fmt.Errorf("no ADR directory here or above, either named in .adr-dir or at %s; create one at the repository root with mkdir -p %s, or write your directory's path into .adr-dir", strings.Join(adrDirs, ", "), adrDirs[0])
-	}
-	return dir, err
 }
 
 func loadSet(dir string) (*set, error) {
@@ -118,21 +115,27 @@ func loadSet(dir string) (*set, error) {
 	}
 	s := &set{dir: dir}
 	for _, e := range entries {
-		m := adrFile.FindStringSubmatch(e.Name())
-		if m == nil || e.IsDir() {
+		if e.IsDir() || !adrFile.MatchString(e.Name()) {
 			continue
 		}
-		path := filepath.Join(dir, e.Name())
-		b, err := os.ReadFile(path)
+		a := &adr{}
+		a.locate(filepath.Join(dir, e.Name()))
+		b, err := os.ReadFile(a.path)
 		if err != nil {
 			return nil, err
 		}
-		n, _ := strconv.Atoi(m[1])
-		a := &adr{path: path, name: strings.TrimSuffix(e.Name(), ".md"), number: n, digits: m[1]}
 		a.parse(string(b))
 		s.adrs = append(s.adrs, a)
 	}
 	return s, nil
+}
+
+// locate sets a's path and what its file name says: its name and number.
+func (a *adr) locate(path string) {
+	a.path = path
+	a.name = strings.TrimSuffix(filepath.Base(path), ".md")
+	a.digits, _, _ = strings.Cut(a.name, "-")
+	a.number, _ = strconv.Atoi(a.digits)
 }
 
 func (a *adr) parse(content string) {
@@ -249,9 +252,8 @@ func (s *set) create(title, context string) (*adr, error) {
 	if slug == "" {
 		return nil, fmt.Errorf("title %q has no letters or digits to name the file with", title)
 	}
-	n := s.next()
-	digits := fmt.Sprintf("%04d", n)
-	a := &adr{path: filepath.Join(s.dir, digits+"-"+slug+".md"), name: digits + "-" + slug, number: n, digits: digits}
+	a := &adr{}
+	a.locate(filepath.Join(s.dir, fmt.Sprintf("%04d-%s.md", s.next(), slug)))
 	if context != "" {
 		context += "\n\n"
 	}
@@ -283,6 +285,11 @@ func (s *set) renumber(a *adr) (prose []string, err error) {
 	oldName, oldDigits, oldNumber := a.name, a.digits, a.number
 	newDigits := fmt.Sprintf("%0*d", len(oldDigits), n)
 	newName := newDigits + strings.TrimPrefix(oldName, oldDigits)
+	newPath := filepath.Join(s.dir, newName+".md")
+	if _, err := os.Stat(newPath); err == nil {
+		return nil, fmt.Errorf("%s already exists", files.Display(newPath))
+	}
+
 	number := regexp.MustCompile(`\b0*` + strconv.Itoa(oldNumber) + `\b`)
 
 	link := linkTo(oldName)
@@ -304,14 +311,10 @@ func (s *set) renumber(a *adr) (prose []string, err error) {
 		}
 	}
 
-	newPath := filepath.Join(s.dir, newName+".md")
-	if _, err := os.Stat(newPath); err == nil {
-		return nil, fmt.Errorf("%s already exists", files.Display(newPath))
-	}
 	if err := os.Rename(a.path, newPath); err != nil {
 		return nil, err
 	}
-	a.path, a.name, a.digits, a.number = newPath, newName, newDigits, n
+	a.locate(newPath)
 
 	mention := regexp.MustCompile(`(?i)\badr[-_ ]?0*` + strconv.Itoa(oldNumber) + `\b`)
 	for _, other := range s.adrs {

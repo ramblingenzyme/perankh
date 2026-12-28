@@ -9,6 +9,14 @@ stdout 'ra renumber 0002-cache-in-process'
 ! ra renumber 2
 stderr '0002-cache-in-process, 0002-use-sqlite'
 
+# A taken name is refused before any link is rewritten.
+cp docs/adr/0001-use-postgres.md postgres
+mkdir docs/adr/0004-use-sqlite.md
+! ra renumber 0002-use-sqlite
+stderr '0004-use-sqlite.md already exists'
+cmp docs/adr/0001-use-postgres.md postgres
+rm docs/adr/0004-use-sqlite.md
+
 ra renumber 0002-use-sqlite
 stdout '0003-logging.md:6: As ADR 2 says'
 ! stdout '0002-cache-in-process.md:'

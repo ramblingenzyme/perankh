@@ -13,18 +13,15 @@ import (
 // version, and release headings that repeat or run out of order. Each
 // problem names its fix. release refuses on any of them, so the two never
 // disagree.
-func (p *project) check() ([]string, error) {
+func (p *project) check() []string {
 	problems := p.changeProblems()
-	cl, err := p.readChangelog()
-	if err != nil {
-		return nil, err
-	}
+	cl := p.changelog
 	if cl.unreleased > 0 {
 		problems = append(problems, fmt.Sprintf("%s:%d has an Unreleased section; move each entry into changes/ with thoth add <category> <bump> <text>, then delete the section", files.Display(cl.path), cl.unreleased))
 	}
 	for i, r := range cl.releases {
 		at := fmt.Sprintf("%s:%d", files.Display(cl.path), r.line)
-		if _, ok := numbers(r.version); !ok {
+		if _, _, ok := parseVersion(r.version); !ok {
 			problems = append(problems, fmt.Sprintf("%s: %s isn't a version, but every ## heading is a release; make it ### under a release, or remove it", at, strings.TrimSpace(cl.lines[r.line-1])))
 			continue
 		}
@@ -36,7 +33,7 @@ func (p *project) check() ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s: %s is listed below %s, which is older; newest goes first", at, r.version, cl.releases[i-1].version))
 		}
 	}
-	return problems, nil
+	return problems
 }
 
 // changeProblems lists the changes a release would render wrong, or

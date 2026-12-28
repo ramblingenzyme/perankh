@@ -71,20 +71,10 @@ func (ff *fieldFilter) Set(v string) error {
 	return nil
 }
 
-// match reports whether t satisfies every field constraint. Repeating one
-// name is any-of (an OR); different names all must match.
 func (ff fieldFilter) match(t record) bool {
-	byName := map[string][]string{}
-	for _, want := range ff {
-		byName[want.name] = append(byName[want.name], want.value)
-	}
-	for name, values := range byName {
-		have := t.all(name)
-		if !slices.ContainsFunc(values, func(v string) bool { return slices.Contains(have, v) }) {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(ff, func(want field) bool {
+		return !slices.ContainsFunc(t, func(have field) bool { return have.name == want.name && slices.Contains(ff, have) })
+	})
 }
 
 // parseRange turns a "", "date", or "start..end" flag into an inclusive range.

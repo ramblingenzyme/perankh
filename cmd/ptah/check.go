@@ -96,7 +96,3 @@ func describeCycle(rel string, ids []string) string {
 	ids = slices.Concat(ids[m:], ids[:m])
 	return fmt.Sprintf("%s cycle: %s → %s", rel, strings.Join(ids, " → "), ids[0])
 }
-
-func newViolations(before, after []string) []string {
-	return where(after, func(v string) bool { return !slices.Contains(before, v) })
-}

@@ -21,14 +21,14 @@ import (
 // fails, the files left over show up in thoth ls, and the version check
 // stops a second release from listing them twice.
 func (p *project) release(version string) (string, error) {
-	version, c, err := p.plan(version)
+	version, err := p.plan(version)
 	if err != nil {
 		return "", err
 	}
 	if err := p.declare(); err != nil {
 		return "", err
 	}
-	section := p.section(version)
+	c, section := p.changelog, p.section(version)
 	if def, at := c.nextDef(version); def != "" {
 		c.lines = slices.Insert(c.lines, at, def+"\n")
 	}
@@ -58,54 +58,47 @@ func (p *project) release(version string) (string, error) {
 // writing it, creating changes/categories or deleting any change. It runs
 // the same checks as release, so it refuses exactly what release would.
 func (p *project) preview(version string, out io.Writer) error {
-	version, c, err := p.plan(version)
+	version, err := p.plan(version)
 	if err != nil {
 		return err
 	}
 	fmt.Fprint(out, p.section(version))
-	if def, _ := c.nextDef(version); def != "" {
+	if def, _ := p.changelog.nextDef(version); def != "" {
 		fmt.Fprintln(out, "\n"+def)
 	}
 	return nil
 }
 
 // plan validates a release of version and resolves the version to write,
-// bumping the newest when version is empty. It reads the changelog but
-// changes nothing on disk: release goes on to write it, preview just shows
-// what would be written.
-func (p *project) plan(version string) (string, *changelog, error) {
+// bumping the newest when version is empty. It changes nothing on disk:
+// release goes on to write, preview just shows what would be written.
+func (p *project) plan(version string) (string, error) {
 	if len(p.changes) == 0 {
-		return "", nil, errors.New("no unreleased changes to release; record one with thoth add <category> <bump> <text>")
+		return "", errors.New("no unreleased changes to release; record one with thoth add <category> <bump> <text>")
 	}
-	problems, err := p.check()
-	if err != nil {
-		return "", nil, err
+	if problems := p.check(); len(problems) > 0 {
+		return "", fmt.Errorf("fix these first:\n  %s", strings.Join(problems, "\n  "))
 	}
-	if len(problems) > 0 {
-		return "", nil, fmt.Errorf("fix these first:\n  %s", strings.Join(problems, "\n  "))
-	}
-	c, err := p.readChangelog()
-	if err != nil {
-		return "", nil, err
-	}
+	c := p.changelog
 	if version == "" {
 		if len(c.releases) == 0 {
-			return "", nil, fmt.Errorf("%s has no release to bump from; name the first version, like thoth release 0.1.0", files.Display(c.path))
+			return "", fmt.Errorf("%s has no release to bump from; name the first version, like thoth release 0.1.0", files.Display(c.path))
 		}
+		var err error
 		if version, err = nextVersion(c.releases[0].version, p.pending()); err != nil {
-			return "", nil, err
+			return "", err
 		}
 	}
-	if _, ok := numbers(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
-		return "", nil, fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
+	if _, _, ok := parseVersion(version); !ok || strings.ContainsAny(version, " \t\n[]()") {
+		return "", fmt.Errorf("%q isn't a version thoth can order; use dotted numbers like 1.4.0, optionally with a -pre-release suffix", version)
 	}
 	if i, ok := c.find(version); ok {
-		return "", nil, fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
+		return "", fmt.Errorf("%s:%d already has a section for %s; pick a new version", files.Display(c.path), c.releases[i].line, version)
 	}
 	if len(c.releases) > 0 && older(version, c.releases[0].version) {
-		return "", nil, fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
+		return "", fmt.Errorf("%s is older than %s, the newest release; pick a newer version, or run thoth release without one", version, c.releases[0].version)
 	}
-	return version, c, nil
+	return version, nil
 }
 
 // section renders the release in Keep a Changelog's format, with the major

@@ -8,7 +8,9 @@ stdout '0003-all-missing.md: no "### Consequences" heading'
 stdout '0005-wrong-level.md: no "### Consequences" heading'
 ! stdout '0004-good.md'
 ! stdout '0006-extra-sections.md'
-stderr '7 problems'
+stdout '0007-gap-out-of-order.md: no "## Considered Options" heading'
+stdout '0007-gap-out-of-order.md: "## Decision Outcome" appears before "## Context and Problem Statement"'
+stderr '9 problems'
 
 -- docs/adr/0001-missing-options.md --
 ---
@@ -62,3 +64,11 @@ status: accepted
 ## Decision Outcome
 ### Consequences
 ## Links
+-- docs/adr/0007-gap-out-of-order.md --
+---
+status: accepted
+---
+# Gap, out of order
+## Decision Outcome
+## Context and Problem Statement
+### Consequences

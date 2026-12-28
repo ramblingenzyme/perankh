@@ -109,6 +109,7 @@ func TestUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(sub)
+	notFound := errors.New("not found")
 	at := func(want string, err error) func(string) (string, error) {
 		return func(d string) (string, error) {
 			if d == want {
@@ -117,19 +118,19 @@ func TestUp(t *testing.T) {
 			return "", nil
 		}
 	}
-	if got, err := Up(at(dir, nil)); got != dir || err != nil {
+	if got, err := Up(notFound, at(dir, nil)); got != dir || err != nil {
 		t.Errorf("Up = %q, %v, want %q", got, err, dir)
 	}
-	if _, err := Up(at(dir, os.ErrInvalid)); !errors.Is(err, os.ErrInvalid) {
+	if _, err := Up(notFound, at(dir, os.ErrInvalid)); !errors.Is(err, os.ErrInvalid) {
 		t.Errorf("Up = %v, want find's error", err)
 	}
-	if got, err := Up(at("nowhere", nil)); got != "" || err != nil {
-		t.Errorf("Up finding nothing = %q, %v", got, err)
+	if got, err := Up(notFound, at("nowhere", nil)); got != "" || !errors.Is(err, notFound) {
+		t.Errorf("Up finding nothing = %q, %v, want notFound", got, err)
 	}
 	if err := os.Remove(sub); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Up(at(dir, nil)); err == nil {
+	if _, err := Up(notFound, at(dir, nil)); err == nil {
 		t.Error("Up without a working directory succeeded")
 	}
 }

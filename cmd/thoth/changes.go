@@ -32,13 +32,14 @@ var coreCategories = []string{"added", "changed", "deprecated", "removed", "fixe
 var bumps = []string{"major", "minor", "patch"}
 
 // project is the directory holding changes/ and CHANGELOG.md, its
-// categories, and every unreleased change, ordered by category and then
-// file name.
+// categories, every unreleased change, ordered by category and then file
+// name, and the changelog.
 type project struct {
 	root       string
 	categories []string
 	declared   bool // whether changes/categories exists
 	changes    []*change
+	changelog  *changelog
 }
 
 type change struct {
@@ -60,22 +61,22 @@ func openProject() (*project, error) {
 	if err := p.loadCategories(); err != nil {
 		return nil, err
 	}
-	return p, p.load()
+	if err := p.loadChanges(); err != nil {
+		return nil, err
+	}
+	return p, p.loadChangelog()
 }
 
 // repoRoot walks up from the working directory to the one holding .git,
 // which is a file rather than a directory in a worktree or submodule.
 func repoRoot() (string, error) {
-	root, err := files.Up(func(dir string) (string, error) {
+	none := errors.New("not in a git repository; thoth keeps changes/ at a repository's root, so run it inside one")
+	return files.Up(none, func(dir string) (string, error) {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 			return "", nil //nolint:nilerr // not here; keep walking
 		}
 		return dir, nil
 	})
-	if root == "" && err == nil {
-		err = errors.New("not in a git repository; thoth keeps changes/ at a repository's root, so run it inside one")
-	}
-	return root, err
 }
 
 func (p *project) categoriesPath() string {
@@ -127,11 +128,11 @@ func (p *project) declare() error {
 	return nil
 }
 
-// load reads every change. Files outside a category directory, like a
+// loadChanges reads every change. Files outside a category directory, like a
 // README or a .gitkeep, aren't changes. A directory that isn't a category
 // but holds changes is an error, since a release would silently leave them
 // behind.
-func (p *project) load() error {
+func (p *project) loadChanges() error {
 	dir := filepath.Join(p.root, changesDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -187,15 +188,15 @@ func changeFiles(dir string) ([]string, error) {
 
 // add writes a change to a file named after its first few words, and
 // numbers the name if another change already has it.
-func (p *project) add(category, bump, text string) (string, error) {
+func (p *project) add(c *change) (string, error) {
 	if err := p.declare(); err != nil {
 		return "", err
 	}
-	dir := filepath.Join(p.root, changesDir, category)
+	dir := filepath.Join(p.root, changesDir, c.category)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	slug := files.Slug(text, 6)
+	slug := files.Slug(c.text, 6)
 	if slug == "" {
 		slug = "change"
 	}
@@ -205,7 +206,7 @@ func (p *project) add(category, bump, text string) (string, error) {
 			name += "-" + strconv.Itoa(n)
 		}
 		path := filepath.Join(dir, name+".md")
-		err := files.Create(path, fmt.Sprintf("---\nbump: %s\n---\n%s\n", bump, strings.TrimSpace(text)))
+		err := files.Create(path, fmt.Sprintf("---\nbump: %s\n---\n%s\n", c.bump, c.text))
 		if !errors.Is(err, fs.ErrExist) {
 			return path, err
 		}

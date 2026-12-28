@@ -20,7 +20,7 @@ stderr 'unknown area "fronted" \(one of: frontend backend\)'
 ! ptah set $x -f Estimate=lots
 stderr 'Estimate is int'
 ! ptah set $x -f Estmate=3
-stderr 'fields -f can set: Estimate Area Owner'
+stderr 'fields -f accepts: Estimate Area Owner'
 ! ptah set $x -f Status=Done
 stderr 'use ptah mv'
 ! ptah set $x -f Owner
@@ -54,7 +54,7 @@ stderr 'use -s'
 ! ptah search -f Owner
 stderr 'want Name=value'
 ! ptah search -f Arra=backend
-stderr 'not a field you can filter'
+stderr 'fields -f accepts: Estimate Area Owner'
 
 # Date ranges. Everything was created today; close one for a Closed date.
 let today date +%F

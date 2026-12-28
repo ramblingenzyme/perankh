@@ -22,7 +22,7 @@ func (p *project) pending() string {
 // upcoming describes what a bare thoth release would make, or why it would
 // refuse, by running release's own plan.
 func (p *project) upcoming() string {
-	version, _, err := p.plan("")
+	version, err := p.plan("")
 	if err != nil {
 		return "Next release: blocked; thoth release says: " + err.Error()
 	}
@@ -35,8 +35,7 @@ func (p *project) upcoming() string {
 // to the core version it previews, not past it: releasing 1.2.0-rc.1 gives
 // 1.2.0.
 func nextVersion(version, bump string) (string, error) {
-	core, pre := splitVersion(version)
-	n, ok := dottedNums(core)
+	n, pre, ok := parseVersion(version)
 	if !ok || len(n) != 3 {
 		return "", fmt.Errorf("can't bump %s, which isn't MAJOR.MINOR.PATCH; name the next version, like thoth release 1.4.0", version)
 	}
@@ -56,16 +55,14 @@ func nextVersion(version, bump string) (string, error) {
 // dotted core numbers, then a pre-release ordering lower than the release it
 // previews.
 func older(a, b string) bool {
-	an, okA := numbers(a)
-	bn, okB := numbers(b)
+	an, apre, okA := parseVersion(a)
+	bn, bpre, okB := parseVersion(b)
 	if !okA || !okB {
 		return false
 	}
 	if c := slices.Compare(an, bn); c != 0 {
 		return c < 0
 	}
-	_, apre := splitVersion(a)
-	_, bpre := splitVersion(b)
 	if apre == "" || bpre == "" {
 		return apre != "" && bpre == ""
 	}
@@ -99,28 +96,18 @@ func vStyle(sample, version string) string {
 	return trimV(version)
 }
 
-// splitVersion drops any build metadata, then returns the dotted core and
-// the pre-release field ("" when the version has none). The leading v is
-// not part of either.
-func splitVersion(version string) (core, pre string) {
-	core, _, _ = strings.Cut(trimV(version), "+")
+// parseVersion returns version's dotted core numbers and its pre-release
+// field ("" when it has none), ignoring a leading v and any build metadata.
+// ok is false when the core isn't all numbers.
+func parseVersion(version string) (nums []int, pre string, ok bool) {
+	core, _, _ := strings.Cut(trimV(version), "+")
 	core, pre, _ = strings.Cut(core, "-")
-	return
-}
-
-func dottedNums(s string) ([]int, bool) {
-	var ns []int
-	for part := range strings.SplitSeq(s, ".") {
+	for part := range strings.SplitSeq(core, ".") {
 		n, err := strconv.Atoi(part)
 		if err != nil {
-			return nil, false
+			return nil, "", false
 		}
-		ns = append(ns, n)
+		nums = append(nums, n)
 	}
-	return ns, true
-}
-
-func numbers(version string) ([]int, bool) {
-	core, _ := splitVersion(version)
-	return dottedNums(core)
+	return nums, pre, true
 }
